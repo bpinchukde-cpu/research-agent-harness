@@ -1,11 +1,21 @@
 # research-agent-harness
 
-Frozen research tasks, fenced reruns and attributed reviews for AI agents.
+A reproducible research harness for AI agents in quantitative research and
+algorithmic trading. It gives an agent frozen tasks, sandboxed offline
+backtest reruns, pluggable holdout guards and attributed reviews, and it keeps
+an audit trail that a later reader can check byte for byte.
+
+It is for quant researchers and teams that let AI agents run backtests and
+want each claimed result tied to committed code, hashed input data and a
+record of every attempt. It targets the ways agent-run research goes wrong:
+results from uncommitted code, input data that changed between runs, a holdout
+read too early, selection after many tries, and an agent that grades its own
+work.
 
 An agent (Claude, Codex, Cursor or a script) gets five MCP tools. With them it
-can freeze a research task, rerun a committed script in an offline fence, and
-record a verdict on the evidence. Each step leaves a receipt that a later
-reader can check byte for byte. The harness keeps four outcomes apart:
+can freeze a research task, rerun a committed backtest or other research
+script in an offline fence, and record a verdict on the evidence. Each step
+leaves a receipt. The harness keeps four outcomes apart:
 
 - whether the process completed;
 - whether the evidence is intact;
