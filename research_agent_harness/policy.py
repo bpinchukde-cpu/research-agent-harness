@@ -1,0 +1,91 @@
+"""The research repository's rules: what a task freezes and what a run refuses.
+
+A policy is named by an import reference, ``"package.module:ATTRIBUTE"``. The
+operator chooses it (``--policy`` of the CLI and the MCP server); a task spec
+cannot name one. A task records the reference it was created under, and every
+run of that task loads that policy again, in whichever process runs it: a task
+never runs under rules it was not created under.
+
+Hooks raise ``ValueError`` to refuse. Each one is called before anything is
+written: a refused task leaves no task directory, a refused run no run directory.
+"""
+from dataclasses import dataclass
+from importlib import import_module
+from pathlib import Path
+import re
+
+
+def requested_files(requested, tracked, read):
+    """Freeze exactly the files the task names."""
+    return set(requested)
+
+
+def accept(*_):
+    """Refuse nothing."""
+
+
+@dataclass(frozen=True)
+class Policy:
+    """Hooks and names that adapt the harness to one research repository.
+
+    ``context(requested, tracked, read)`` returns every committed path the task
+    freezes as context. ``requested`` holds the task's own ``context_files``,
+    ``tracked`` every path in the commit, and ``read(path)`` returns a tracked
+    file's text at the commit. A returned path the commit lacks refuses the task;
+    so does an empty result.
+
+    ``check_entrypoint(archive, entrypoint)`` sees the commit's ``git archive``
+    tar bytes and the run's entry point, a relative POSIX path.
+
+    ``check_inputs(inputs)`` sees each declared input as ``{"source": absolute
+    path, "target": relative path, "files": {relative path: sha256}}``; a file
+    input lists one file, ``"."``.
+
+    ``env_prefix`` names the two variables a run sees: ``<prefix>_RUN_ID`` and
+    ``<prefix>_RUN_DIR``. ``sources`` are files whose bytes an attempt receipt
+    binds beside the harness's own. ``description`` tells an agent, in a
+    sentence or two, what this policy refuses.
+    """
+
+    name: str
+    context: object = requested_files
+    check_entrypoint: object = accept
+    check_inputs: object = accept
+    env_prefix: str = "RESEARCH_AGENT"
+    sources: tuple = ()
+    description: str = ""
+
+    def __post_init__(self):
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", self.env_prefix):
+            raise ValueError("env_prefix must be an upper-case environment variable name")
+        if any(not isinstance(path, (str, Path)) for path in self.sources):
+            raise ValueError("policy sources are file paths")
+
+
+#: Freezes only the named files and refuses nothing.
+DEFAULT = Policy(name="default")
+DEFAULT_REFERENCE = "research_agent_harness.policy:DEFAULT"
+
+
+def load_policy(reference):
+    """The ``Policy`` that ``"package.module:ATTRIBUTE"`` names."""
+    if not isinstance(reference, str) or not re.fullmatch(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*", reference):
+        raise ValueError("a policy is named as package.module:ATTRIBUTE")
+    module, _, attribute = reference.partition(":")
+    try:
+        policy = getattr(import_module(module), attribute)
+    except (ImportError, AttributeError) as exc:
+        raise ValueError(f"cannot load policy {reference}: {exc}") from exc
+    if not isinstance(policy, Policy):
+        raise ValueError(f"{reference} is not a research_agent_harness Policy")
+    return policy
+
+
+__all__ = [
+    "DEFAULT",
+    "DEFAULT_REFERENCE",
+    "Policy",
+    "accept",
+    "load_policy",
+    "requested_files",
+]

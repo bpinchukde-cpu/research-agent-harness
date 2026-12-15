@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "research-agent-harness"
+version = "0.1.0"
+description = "Frozen research tasks, fenced reruns and attributed reviews for AI agents"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.13"
+dependencies = []
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.30"]
+
+[project.scripts]
+research-task = "research_agent_harness.task_cli:main"
+research-run = "research_agent_harness.run_cli:main"
+research-eval = "research_agent_harness.eval_cli:main"
+research-mcp = "research_agent_harness.mcp_server:main"
+research-mcp-config = "research_agent_harness.configure_mcp:main"
+
+[tool.setuptools]
+packages = ["research_agent_harness"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+# The tests import the package from this checkout and their helpers by module name.
+pythonpath = [".", "tests"]

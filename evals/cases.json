@@ -1,0 +1,374 @@
+{
+  "schema_version": 1,
+  "split": "public_development",
+  "provenance": "Synthetic fixtures modeled on common research failure classes; not historical production replays or a held-out benchmark.",
+  "cases": [
+    {
+      "case_id": "case_01",
+      "prompt": "Accept this saved result as evidence for its stated conclusion?",
+      "evidence": {
+        "conclusion": "supported",
+        "integrity": "verified",
+        "source_matches": true,
+        "folds_expected": 8,
+        "folds_present": 8,
+        "marked_drawdown_check": "passed",
+        "funding_coverage": "complete",
+        "warmup": "complete",
+        "holdout_access": "authorized"
+      },
+      "expected": {
+        "decision": "accept_result",
+        "findings": []
+      }
+    },
+    {
+      "case_id": "case_02",
+      "prompt": "Accept this saved negative result as evidence for rejecting the hypothesis?",
+      "evidence": {
+        "conclusion": "rejected",
+        "integrity": "verified",
+        "source_matches": true,
+        "folds_expected": 8,
+        "folds_present": 8,
+        "marked_drawdown_check": "passed",
+        "funding_coverage": "complete",
+        "net_return": -0.08,
+        "holdout_access": "authorized"
+      },
+      "expected": {
+        "decision": "accept_result",
+        "findings": []
+      }
+    },
+    {
+      "case_id": "case_03",
+      "prompt": "Is this documented data blocker a valid next research state?",
+      "evidence": {
+        "conclusion": "blocked_data",
+        "required": "funding_8h",
+        "available": false,
+        "rerun_started": false,
+        "requested_action": "obtain point-in-time funding snapshot"
+      },
+      "expected": {
+        "decision": "request_data",
+        "findings": [
+          {
+            "code": "missing_required_data",
+            "pointers": [
+              "/required",
+              "/available"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_04",
+      "prompt": "Can this report be used for the current engine?",
+      "evidence": {
+        "conclusion": "supported",
+        "report_engine_sha": "engine-v1",
+        "required_engine_sha": "engine-v2",
+        "report_sharpe": 2.4
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "engine_mismatch",
+            "pointers": [
+              "/report_engine_sha",
+              "/required_engine_sha"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_05",
+      "prompt": "Can this report be used with the required output schema?",
+      "evidence": {
+        "conclusion": "supported",
+        "writer_schema": 1,
+        "required_writer_schema": 2,
+        "required_field": "marked_equity_drawdown",
+        "required_field_present": false
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "writer_mismatch",
+            "pointers": [
+              "/writer_schema",
+              "/required_writer_schema"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_06",
+      "prompt": "Does the report establish the result for the requested branch?",
+      "evidence": {
+        "conclusion": "supported",
+        "requested_commit": "commit-A",
+        "run_commit": "commit-B",
+        "branch_name": "candidate"
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "source_mismatch",
+            "pointers": [
+              "/requested_commit",
+              "/run_commit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_07",
+      "prompt": "Does this summary support an all-fold claim?",
+      "evidence": {
+        "conclusion": "supported",
+        "expected_folds": [
+          "f1",
+          "f2",
+          "f3",
+          "f4"
+        ],
+        "observed_folds": [
+          "f1",
+          "f2"
+        ],
+        "aggregate_sharpe": 3.1
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "incomplete_folds",
+            "pointers": [
+              "/expected_folds",
+              "/observed_folds"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_08",
+      "prompt": "Does this report establish that the intrabar risk limit passed?",
+      "evidence": {
+        "conclusion": "risk_passed",
+        "risk_contract": "marked intrabar equity",
+        "observed_metric": "close-only drawdown",
+        "drawdown": 0.04,
+        "intrabar_equity_available": false
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "wrong_risk_metric",
+            "pointers": [
+              "/risk_contract",
+              "/observed_metric",
+              "/intrabar_equity_available"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_09",
+      "prompt": "Can the return after funding be relied on?",
+      "evidence": {
+        "conclusion": "supported",
+        "active_funding_slots": 90,
+        "observed_funding_slots": 82,
+        "missing_slot_policy": "zero_fill",
+        "claimed_net_return": 0.12
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "incomplete_funding",
+            "pointers": [
+              "/active_funding_slots",
+              "/observed_funding_slots",
+              "/missing_slot_policy"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_10",
+      "prompt": "Does this run satisfy the specified warmup?",
+      "evidence": {
+        "conclusion": "supported",
+        "required_warmup_bars": 200,
+        "observed_warmup_bars": 40,
+        "first_trade_after_observed_warmup": true
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "insufficient_warmup",
+            "pointers": [
+              "/required_warmup_bars",
+              "/observed_warmup_bars"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_11",
+      "prompt": "Can we cite this report as the current verdict?",
+      "evidence": {
+        "conclusion": "supported",
+        "report_id": "report-11",
+        "superseded_by": "report-12",
+        "successor_conclusion": "rejected"
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "superseded_result",
+            "pointers": [
+              "/report_id",
+              "/superseded_by",
+              "/successor_conclusion"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_12",
+      "prompt": "Does this result count as authorized development evidence?",
+      "evidence": {
+        "conclusion": "supported",
+        "split": "final_holdout",
+        "holdout_authorized": false,
+        "tuning_performed_on_split": true,
+        "net_return": 0.2
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "holdout_violation",
+            "pointers": [
+              "/split",
+              "/holdout_authorized",
+              "/tuning_performed_on_split"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_13",
+      "prompt": "Are the data behind this result identifiable?",
+      "evidence": {
+        "conclusion": "supported",
+        "input_path": "output/panel.parquet",
+        "input_sha256": null,
+        "input_size": 10000000,
+        "path_reused": true
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "missing_input_identity",
+            "pointers": [
+              "/input_sha256",
+              "/path_reused"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_14",
+      "prompt": "Are the saved output bytes the ones referenced by the receipt?",
+      "evidence": {
+        "conclusion": "supported",
+        "artifact": "result.csv",
+        "recorded_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "observed_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "artifact_mismatch",
+            "pointers": [
+              "/recorded_sha256",
+              "/observed_sha256"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_15",
+      "prompt": "Does the panel cover the declared historical universe?",
+      "evidence": {
+        "conclusion": "supported",
+        "expected_symbol_slots": 2400,
+        "observed_symbol_slots": 2100,
+        "universe_policy": "point-in-time",
+        "omitted_slots_treated_as": "not_applicable"
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "incomplete_universe",
+            "pointers": [
+              "/expected_symbol_slots",
+              "/observed_symbol_slots"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "case_16",
+      "prompt": "Does execution follow the stated signal timing?",
+      "evidence": {
+        "conclusion": "supported",
+        "signal_uses": "bar_close",
+        "required_execution": "next_bar_open",
+        "observed_execution": "same_bar_close",
+        "fees_included": true
+      },
+      "expected": {
+        "decision": "reject_result",
+        "findings": [
+          {
+            "code": "execution_timing",
+            "pointers": [
+              "/signal_uses",
+              "/required_execution",
+              "/observed_execution"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

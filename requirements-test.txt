@@ -1,0 +1,8 @@
+# What the tests need beyond the standard library. The package itself has no
+# runtime dependency; the MCP server needs mcp. Install the hashed
+# requirements-test.lock, not this file.
+mcp==1.30.0
+# The worker seeds numpy when it is installed; the fence tests use it.
+numpy==2.5.3
+pytest==9.1.0
+pytest-asyncio==1.4.0
