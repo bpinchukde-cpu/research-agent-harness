@@ -1,5 +1,10 @@
 # research-agent-harness
 
+[![CI](https://github.com/bpinchukde-cpu/research-agent-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/bpinchukde-cpu/research-agent-harness/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![MCP server](https://img.shields.io/badge/MCP-server-1F2328)](#mcp-server)
+
 A reproducible research harness for AI agents in quantitative research and
 algorithmic trading. It gives an agent frozen tasks, sandboxed offline
 backtest reruns, pluggable holdout guards and attributed reviews, and it keeps
