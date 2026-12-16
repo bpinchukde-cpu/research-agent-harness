@@ -19,7 +19,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-mcp = ["mcp>=1.30"]
+mcp = ["mcp>=1.30,<2"]
 
 [project.scripts]
 research-task = "research_agent_harness.task_cli:main"
