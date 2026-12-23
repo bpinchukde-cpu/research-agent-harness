@@ -17,10 +17,10 @@ results from uncommitted code, input data that changed between runs, a holdout
 read too early, selection after many tries, and an agent that grades its own
 work.
 
-An agent (Claude, Codex, Cursor or a script) gets five MCP tools. With them it
-can freeze a research task, rerun a committed backtest or other research
-script in an offline fence, and record a verdict on the evidence. Each step
-leaves a receipt. The harness keeps four outcomes apart:
+An agent (Claude, Codex, Grok Build or a script) gets five MCP tools. With
+them it can freeze a research task, rerun a committed backtest or other
+research script in an offline fence, and record a verdict on the evidence.
+Each step leaves a receipt. The harness keeps four outcomes apart:
 
 - whether the process completed;
 - whether the evidence is intact;
@@ -149,8 +149,8 @@ research-mcp-config --repo /path/to/research-repo --state-dir ~/research-tasks \
   --data-root /data/frozen --output-dir ./mcp-configs
 ```
 
-This writes ready snippets for Claude, Cursor and Codex. It never edits their
-settings. The server, `research-mcp`, offers five tools:
+This writes ready snippets for Claude, Grok Build (formerly Cursor) and Codex.
+It never edits their settings. The server, `research-mcp`, offers five tools:
 
 - `create_task`;
 - `start_task`, which returns at once; repeat the same request ID to read the
