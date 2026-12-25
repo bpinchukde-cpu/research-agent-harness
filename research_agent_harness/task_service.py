@@ -120,13 +120,21 @@ class TaskService:
         return {"task": load_task(path), "attempts": attempts,
                 "launches": [_read(p) for p in sorted(path.glob("launch_*.json"))]}
 
-    def read_context(self, task_id, name, *, offset=0, limit=12000):
+    def read_context(self, task_id, name, *, offset=0, limit=12000, line=None):
+        """One page of a frozen file, from a character ``offset`` or from the start of a 1-based ``line``."""
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 12000:
             raise ValueError("context page requires nonnegative offset and limit 1..12000")
+        if line is not None and (type(line) is not int or line < 1 or offset):
+            raise ValueError("line is a positive integer and takes the place of offset")
         task = load_task(self._task(task_id))
         if name not in task["context"]:
             raise ValueError("path is not in frozen task context")
         content = task["context"][name]
+        if line is not None:
+            # Lines end at "\n" only, as editors and an index of line numbers count them.
+            offset = sum(len(row) + 1 for row in content.split("\n")[:line - 1])
+            if offset >= len(content):
+                raise ValueError("line beyond frozen context")
         if offset > len(content):
             raise ValueError("offset beyond frozen context")
         end = min(offset + limit, len(content))

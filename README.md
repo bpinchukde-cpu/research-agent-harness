@@ -163,7 +163,8 @@ It never edits their settings. The server, `research-mcp`, offers five tools:
 - `start_task`, which returns at once; repeat the same request ID to read the
   launch receipt;
 - `get_task`;
-- `read_task_context`, which pages through large frozen policies;
+- `read_task_context`, which pages through large frozen policies, or reads
+  one clause from its line;
 - `review_task`.
 
 ## Policies
@@ -194,6 +195,10 @@ The hooks:
 
 - `context(requested, tracked, read)` returns every committed path a task
   freezes.
+- `reading(requested, frozen)` returns, in order, the frozen paths an agent
+  reads before it works on the task. The answer must hold the task's own
+  `context_files`. The rest stays frozen for the audit, and for the agent when
+  a file it reads sends it there. The task records the list as `reading`.
 - `check_entrypoint(archive, entrypoint)` sees the commit's archive before a
   rerun.
 - `check_inputs(inputs)` sees the declared inputs with their hashes.
@@ -213,14 +218,14 @@ Two more fields:
 The operator passes the reference with `--policy`. A task records it, and
 every run of that task uses it again.
 
-The default policy freezes only the named files, checks out the whole commit
-and refuses nothing.
+The default policy freezes only the named files and sends the agent to all of
+them, checks out the whole commit and refuses nothing.
 
 ## What a task directory holds
 
 ```
 task_<id>/
-  task.json                    frozen spec, context, inputs, policy, task_sha256
+  task.json                    frozen spec, context, reading list, inputs, policy, task_sha256
   launch_<id>.json             launch receipts (MCP), one per request ID
   attempt_001/
     attempt.json               status, harness and policy binding, evaluation hash

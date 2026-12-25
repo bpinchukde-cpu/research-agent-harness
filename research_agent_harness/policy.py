@@ -20,6 +20,11 @@ def requested_files(requested, tracked, read):
     return set(requested)
 
 
+def read_everything(requested, frozen):
+    """Send the agent to every frozen file."""
+    return sorted(frozen)
+
+
 def accept(*_):
     """Refuse nothing."""
 
@@ -38,6 +43,12 @@ class Policy:
     ``tracked`` every path in the commit, and ``read(path)`` returns a tracked
     file's text at the commit. A returned path the commit lacks refuses the task;
     so does an empty result.
+
+    ``reading(requested, frozen)`` returns, in order, the frozen paths an agent reads
+    before it works on the task. ``frozen`` is what ``context`` returned. The rest
+    stays in the task: for the audit, and for the agent when a file it reads sends it
+    there. The answer must hold every frozen path the task names itself, at least one
+    path, and only frozen ones. The task records it as ``reading``.
 
     ``check_entrypoint(archive, entrypoint)`` sees the commit's ``git archive``
     tar bytes and the run's entry point, a relative POSIX path.
@@ -62,6 +73,7 @@ class Policy:
 
     name: str
     context: object = requested_files
+    reading: object = read_everything
     check_entrypoint: object = accept
     check_inputs: object = accept
     checkout: object = whole_commit
@@ -101,6 +113,7 @@ __all__ = [
     "Policy",
     "accept",
     "load_policy",
+    "read_everything",
     "requested_files",
     "whole_commit",
 ]

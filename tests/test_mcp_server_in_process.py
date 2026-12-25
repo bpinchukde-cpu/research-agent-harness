@@ -85,6 +85,7 @@ async def test_every_tool_reaches_its_service_method_with_the_callers_arguments(
     page = await call(server, "read_task_context", {"task_id": "t1", "path": "AGENTS.md",
                                                     "offset": 12000, "limit": 500})
     await call(server, "read_task_context", {"task_id": "t1", "path": "AGENTS.md"})
+    await call(server, "read_task_context", {"task_id": "t1", "path": "AGENTS.md", "line": 57, "limit": 900})
     reviewed = await call(server, "review_task", {"task_id": "t1", "attempt_id": "attempt_1",
                                                   "review": review})
 
@@ -93,8 +94,9 @@ async def test_every_tool_reaches_its_service_method_with_the_callers_arguments(
         ("start", ("t1", LAUNCH), {"session_id": "s1", "model": "m1"}),
         ("start", ("t1", LAUNCH), {"session_id": None, "model": None}),
         ("show", ("t1",), {}),
-        ("read_context", ("t1", "AGENTS.md"), {"offset": 12000, "limit": 500}),
-        ("read_context", ("t1", "AGENTS.md"), {"offset": 0, "limit": 12000}),
+        ("read_context", ("t1", "AGENTS.md"), {"offset": 12000, "limit": 500, "line": None}),
+        ("read_context", ("t1", "AGENTS.md"), {"offset": 0, "limit": 12000, "line": None}),
+        ("read_context", ("t1", "AGENTS.md"), {"offset": 0, "limit": 900, "line": 57}),
         ("review", ("t1", "attempt_1", review), {}),
     ]
     # Snapshots are compacted; the launch, the page and the review pass through.
@@ -118,6 +120,8 @@ async def test_annotations_mark_which_tools_write_and_which_only_read():
         assert (hints[name].readOnlyHint, hints[name].destructiveHint) == (False, False)
     assert hints["start_task"].idempotentHint is True  # retried with the same request ID
     assert "No tool admits a result anywhere." in server.instructions
+    # An agent that reads only the handshake still learns where to start.
+    assert "read the files its reading list names" in server.instructions
 
 
 def test_main_serves_a_configured_task_service_over_stdio(monkeypatch, tmp_path):

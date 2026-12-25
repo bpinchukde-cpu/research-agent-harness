@@ -249,6 +249,56 @@ def test_a_policy_widens_the_frozen_context_from_the_commit(audit_fixture):
     assert sorted(task["spec"]["context_files"]) == ["index.md", "policy.md", "rules/a.md"]
 
 
+def test_the_default_policy_sends_the_agent_to_every_frozen_file(audit_fixture):
+    repo, _, _, spec, output = audit_fixture
+    _commit(repo, {"b.md": "B", "a.md": "A"}, "more files")
+    spec["context_files"] = ["policy.md", "b.md", "./a.md"]
+    assert tasks.load_task(make_task(audit_fixture))["reading"] == ["a.md", "b.md", "policy.md"]
+
+
+#: The index first, then what the task names; "index.md" twice, as a task that names it itself gives it.
+READS_INDEX_FIRST = Policy(name="index-first", context=_with_index,
+                           reading=lambda requested, frozen: ["index.md", *sorted(requested)])
+
+
+@pytest.mark.parametrize("requested,expected", [(["policy.md"], ["index.md", "policy.md"]),
+                                                (["policy.md", "index.md"], ["index.md", "policy.md"])])
+def test_a_policy_shortens_what_the_agent_reads_and_not_what_the_task_freezes(audit_fixture, requested, expected):
+    repo, _, _, spec, output = audit_fixture
+    _commit(repo, {"index.md": "rules/a.md\n", "rules/a.md": "Committed rule"}, "index")
+    spec["context_files"] = requested
+    directory = tasks.create_task(spec, repo, output, policy="test_agent_task:READS_INDEX_FIRST")
+    task = tasks.load_task(directory)
+    assert task["reading"] == expected
+    assert sorted(task["context"]) == ["index.md", "policy.md", "rules/a.md"]
+    # The task's digest binds the list: an agent sent past a rule afterwards is visible.
+    envelope = json.loads((directory / "task.json").read_text(encoding="utf-8"))
+    envelope["reading"] = ["index.md"]
+    (directory / "task.json").write_text(json.dumps(envelope), encoding="utf-8")
+    with pytest.raises(ValueError, match="task changed after creation"):
+        tasks.load_task(directory)
+
+
+def _reads(answer):
+    return Policy(name="reads", context=_with_index, reading=lambda requested, frozen: answer)
+
+
+READS_NOTHING = _reads([])
+READS_PAST_THE_TASK = _reads(["index.md"])
+READS_UNFROZEN = _reads(["policy.md", "rules/b.md"])
+
+
+@pytest.mark.parametrize("policy,requested", [("READS_NOTHING", []), ("READS_PAST_THE_TASK", ["policy.md"]),
+                                              ("READS_UNFROZEN", ["policy.md"])])
+def test_a_reading_list_that_hides_or_invents_a_file_refuses_the_task(audit_fixture, policy, requested):
+    repo, _, _, spec, output = audit_fixture
+    spec["context_files"] = requested
+    _commit(repo, {"index.md": "rules/a.md\n", "rules/a.md": "A", "rules/b.md": "Committed, not frozen"}, "index")
+    with pytest.raises(ValueError, match="reading list must hold the task's own context_files"):
+        tasks.create_task(spec, repo, output, policy="test_agent_task:" + policy)
+    assert not output.exists()
+
+
 def test_a_policy_route_to_a_missing_file_fails_before_creating_task(audit_fixture):
     repo, _, _, spec, output = audit_fixture
     _commit(repo, {"index.md": "rules/missing.md\n"}, "broken route")

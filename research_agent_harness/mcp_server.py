@@ -34,7 +34,8 @@ def compact_snapshot(snapshot):
     task["context"] = {name: {"characters": len(content),
                              "sha256": hashlib.sha256(content.encode("utf-8")).hexdigest()}
                        for name, content in task["context"].items()}
-    snapshot["context_reader"] = "read_task_context(task_id, path, offset, limit); offsets count Unicode characters"
+    snapshot["context_reader"] = ("read_task_context(task_id, path, offset, limit); offsets count Unicode characters; "
+                                  "line in place of offset starts at that line")
     return snapshot
 
 
@@ -42,17 +43,19 @@ def build_server(service, *, name=DEFAULT_NAME):
     from mcp.server.fastmcp import FastMCP
     from mcp.types import ToolAnnotations
 
-    # What the operator's policy refuses is part of the create_task contract.
-    refusals = load_policy(getattr(service, "policy", DEFAULT_REFERENCE)).description
+    # What the operator's policy refuses and asks for is part of the create_task contract.
+    contract = load_policy(getattr(service, "policy", DEFAULT_REFERENCE)).description
     server = FastMCP(name, instructions=(
         "Create a frozen task, start it once using a unique launch_<32 hex> request ID, then poll get_task. "
         "Process completion, integrity, research verdict and admission are separate. "
-        "Read frozen policies with paginated read_task_context and cite named evidence in reviews. "
+        "Before you work on a task, read the files its reading list names, in order, with read_task_context, "
+        "and then every frozen file they send you to for this task; the rest of the context is kept for the audit. "
+        "Cite named evidence in reviews. "
         "Agents may record rejected, inconclusive or blocked_data; supported is the operator's. "
         "No tool admits a result anywhere."))
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False),
-                 description=CREATE_TASK + ("\n" + refusals if refusals else ""))
+                 description=CREATE_TASK + ("\n" + contract if contract else ""))
     def create_task(spec: dict) -> dict[str, Any]:
         return compact_snapshot(service.create(spec))
 
@@ -63,13 +66,17 @@ def build_server(service, *, name=DEFAULT_NAME):
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def get_task(task_id: str) -> dict[str, Any]:
-        """Read context hashes, launch status, attempts, evaluations and reviews; use read_task_context for policy text."""
+        """Read the reading list, context hashes, launch status, attempts, evaluations and reviews;
+        use read_task_context for policy text."""
         return compact_snapshot(service.show(task_id))
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
-    def read_task_context(task_id: str, path: str, offset: int = 0, limit: int = 12000) -> dict[str, Any]:
-        """Read a frozen policy by its exact context path, at most 12000 Unicode characters. Follow next_offset until null."""
-        return service.read_context(task_id, path, offset=offset, limit=limit)
+    def read_task_context(task_id: str, path: str, offset: int = 0, limit: int = 12000,
+                          line: int | None = None) -> dict[str, Any]:
+        """Read a frozen policy by its exact context path, at most 12000 Unicode characters. Follow next_offset until null.
+        To read one clause of a long file, pass the clause's first line (counted from 1) as line, without offset,
+        and a small limit."""
+        return service.read_context(task_id, path, offset=offset, limit=limit, line=line)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False))
     def review_task(task_id: str, attempt_id: str, review: dict) -> dict[str, Any]:

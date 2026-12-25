@@ -59,7 +59,7 @@ def _commit(repo):
 
 
 def _freeze_context(repo, commit, requested, policy):
-    """Snapshot the committed files the policy names for this task's context."""
+    """Snapshot the committed files the policy names, and the ones among them an agent reads first."""
     requested = {_relative(name).as_posix() for name in requested}
     tracked = set(_git(repo, "ls-tree", "-rz", "--name-only", commit).decode().split("\0"))
     tracked.discard("")
@@ -70,7 +70,11 @@ def _freeze_context(repo, commit, requested, policy):
     missing = names - tracked
     if missing:
         raise ValueError("missing committed context: " + ", ".join(sorted(missing)))
-    return {name: _git(repo, "show", f"{commit}:{name}").decode() for name in sorted(names)}
+    reading = list(dict.fromkeys(policy.reading(frozenset(requested), frozenset(names))))
+    if not reading or set(reading) - names or (requested & names) - set(reading):
+        raise ValueError("the policy's reading list must hold the task's own context_files, only frozen paths "
+                         "and at least one")
+    return {name: _git(repo, "show", f"{commit}:{name}").decode() for name in sorted(names)}, reading
 
 
 def _bound_file(root, value):
@@ -152,7 +156,7 @@ def create_task(spec, repo, output_root, *, admit=None, policy=DEFAULT_REFERENCE
         raise ValueError("context_files must be a list of committed relative paths")
     repo, output_root = Path(repo).resolve(), Path(output_root).resolve()
     commit = _commit(repo)
-    context = _freeze_context(repo, commit, spec["context_files"], rules)
+    context, reading = _freeze_context(repo, commit, spec["context_files"], rules)
     frozen = json.loads(json.dumps(spec, allow_nan=False))
     frozen["context_files"] = list(context)
     execution = frozen.get("execution", {"backend": "macos"})
@@ -209,7 +213,7 @@ def create_task(spec, repo, output_root, *, admit=None, policy=DEFAULT_REFERENCE
         subject = full_sha256(manifest)
     envelope = {"schema_version": 1, "task_id": "task_" + uuid4().hex,
                 "created_at": _now(), "repo": str(repo), "git_commit": commit, "policy": policy,
-                "spec": frozen, "context": context, "context_sha256": _digest(context),
+                "spec": frozen, "context": context, "context_sha256": _digest(context), "reading": reading,
                 "inputs": inputs, "audit_manifest_sha256": subject}
     envelope["task_sha256"] = _digest(envelope)
     directory = output_root / envelope["task_id"]

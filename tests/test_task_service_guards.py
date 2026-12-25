@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -391,6 +392,44 @@ def test_an_offset_past_the_end_is_an_error_and_not_an_empty_page(audit_fixture)
     service, task_id = _created(audit_fixture)
     with pytest.raises(ValueError, match="offset beyond frozen context"):
         service.read_context(task_id, "policy.md", offset=10_000)
+
+
+@pytest.fixture
+def paged(audit_fixture):
+    """A service and a task that froze numbered clauses, the first over two lines, in Russian."""
+    repo = audit_fixture[0]
+    (Path(repo) / "policy.md").write_bytes("# Правила\n1. Первое\n   правило\n2. Второе\u2028 правило\n".encode())
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "-qm", "clauses"], cwd=repo, check=True)
+    service, spec = _service(audit_fixture)
+    return service, service.create(spec)["task_id"]
+
+
+def test_a_clause_is_read_from_its_line_without_the_pages_before_it(paged):
+    service, task_id = paged
+    page = service.read_context(task_id, "policy.md", line=2, limit=9)
+    assert (page["text"], page["offset"]) == ("1. Первое", 10)  # characters, not bytes
+    rest = service.read_context(task_id, "policy.md", offset=page["next_offset"])
+    assert rest["text"].startswith("\n   правило\n2. ")
+    assert service.read_context(task_id, "policy.md", line=1)["offset"] == 0
+    # U+2028 ends no line: line 4 is the last one.
+    assert service.read_context(task_id, "policy.md", line=4)["text"] == "2. Второе\u2028 правило\n"
+
+
+@pytest.mark.parametrize("line", [5, 10_000])
+def test_a_line_past_the_end_is_an_error_and_not_an_empty_page(paged, line):
+    service, task_id = paged
+    with pytest.raises(ValueError, match="line beyond frozen context"):
+        service.read_context(task_id, "policy.md", line=line)
+
+
+@pytest.mark.parametrize("kwargs", [{"line": 0}, {"line": -1}, {"line": 1.0}, {"line": True}, {"line": "2"},
+                                    {"line": 2, "offset": 4}])
+def test_a_line_is_a_positive_integer_and_replaces_the_offset(paged, kwargs):
+    service, task_id = paged
+    with pytest.raises(ValueError, match="line is a positive integer"):
+        service.read_context(task_id, "policy.md", **kwargs)
 
 
 # ── one unfinished launch at a time ──────────────────────────────────────────

@@ -309,6 +309,7 @@ async def test_large_frozen_policy_is_paged_without_hiding_task_identity(audit_f
             assert len(json.dumps(result.structuredContent)) < 8000
             task_id = result.structuredContent["task_id"]
             assert result.structuredContent["task"]["context"]["policy.md"]["characters"] == len(policy)
+            assert result.structuredContent["task"]["reading"] == ["policy.md"]
             (repo / "policy.md").write_text("changed working copy")
             parts, offset = [], 0
             while offset is not None:
@@ -319,9 +320,12 @@ async def test_large_frozen_policy_is_paged_without_hiding_task_identity(audit_f
                 parts.append(data["text"])
                 offset = data["next_offset"]
             assert "".join(parts) == policy
+            page = await session.call_tool("read_task_context", {"task_id": task_id, "path": "policy.md", "line": 20000})
+            assert page.structuredContent["text"] == "Frozen rule — kept as written.\n"
             shown = await session.call_tool("get_task", {"task_id": task_id})
             assert len(json.dumps(shown.structuredContent)) < 8000
             for args in ({"path": "../policy.md"}, {"path": "policy.md", "offset": -1},
-                         {"path": "policy.md", "limit": 12001}):
+                         {"path": "policy.md", "limit": 12001},
+                         {"path": "policy.md", "line": 20001}):
                 invalid = await session.call_tool("read_task_context", {"task_id": task_id, **args})
                 assert invalid.isError
