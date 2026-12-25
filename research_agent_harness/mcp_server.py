@@ -50,7 +50,7 @@ def build_server(service, *, name=DEFAULT_NAME):
         "Process completion, integrity, research verdict and admission are separate. "
         "Before you work on a task, read the files its reading list names, in order, with read_task_context, "
         "and then every frozen file they send you to for this task; the rest of the context is kept for the audit. "
-        "Cite named evidence in reviews. "
+        "Read a finished attempt's evidence by name with read_evidence, and cite it by name in reviews. "
         "Agents may record rejected, inconclusive or blocked_data; supported is the operator's. "
         "No tool admits a result anywhere."))
 
@@ -77,6 +77,13 @@ def build_server(service, *, name=DEFAULT_NAME):
         To read one clause of a long file, pass the clause's first line (counted from 1) as line, without offset,
         and a small limit."""
         return service.read_context(task_id, path, offset=offset, limit=limit, line=line)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def read_evidence(task_id: str, attempt_id: str, name: str, offset: int = 0, limit: int = 12000,
+                      line: int | None = None) -> dict[str, Any]:
+        """Read a text file that the attempt's evaluation names under artifacts, such as output/result.json or @manifest.
+        Refused if its bytes changed since the evaluation. Paged like read_task_context."""
+        return service.read_evidence(task_id, attempt_id, name, offset=offset, limit=limit, line=line)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False))
     def review_task(task_id: str, attempt_id: str, review: dict) -> dict[str, Any]:

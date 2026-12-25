@@ -45,6 +45,10 @@ class Service:
         self._record("read_context", task_id, path, **kwargs)
         return {"text": "policy", "next_offset": None}
 
+    def read_evidence(self, task_id, attempt_id, name, **kwargs):
+        self._record("read_evidence", task_id, attempt_id, name, **kwargs)
+        return {"text": "{}", "next_offset": None}
+
     def review(self, task_id, attempt_id, review):
         self._record("review", task_id, attempt_id, review)
         return {"reviews": 1}
@@ -86,6 +90,8 @@ async def test_every_tool_reaches_its_service_method_with_the_callers_arguments(
                                                     "offset": 12000, "limit": 500})
     await call(server, "read_task_context", {"task_id": "t1", "path": "AGENTS.md"})
     await call(server, "read_task_context", {"task_id": "t1", "path": "AGENTS.md", "line": 57, "limit": 900})
+    evidence = await call(server, "read_evidence", {"task_id": "t1", "attempt_id": "attempt_1", "name": "output/r.json",
+                                                    "limit": 40})
     reviewed = await call(server, "review_task", {"task_id": "t1", "attempt_id": "attempt_1",
                                                   "review": review})
 
@@ -97,6 +103,7 @@ async def test_every_tool_reaches_its_service_method_with_the_callers_arguments(
         ("read_context", ("t1", "AGENTS.md"), {"offset": 12000, "limit": 500, "line": None}),
         ("read_context", ("t1", "AGENTS.md"), {"offset": 0, "limit": 12000, "line": None}),
         ("read_context", ("t1", "AGENTS.md"), {"offset": 0, "limit": 900, "line": 57}),
+        ("read_evidence", ("t1", "attempt_1", "output/r.json"), {"offset": 0, "limit": 40, "line": None}),
         ("review", ("t1", "attempt_1", review), {}),
     ]
     # Snapshots are compacted; the launch, the page and the review pass through.
@@ -105,6 +112,7 @@ async def test_every_tool_reaches_its_service_method_with_the_callers_arguments(
     assert "context_reader" in created and "context_reader" in shown
     assert started == {"status": "started", "request_id": LAUNCH}
     assert page == {"text": "policy", "next_offset": None}
+    assert evidence == {"text": "{}", "next_offset": None}
     assert reviewed == {"reviews": 1}
 
 
@@ -113,8 +121,8 @@ async def test_annotations_mark_which_tools_write_and_which_only_read():
     hints = {tool.name: tool.annotations for tool in await server.list_tools()}
 
     assert set(hints) == {"create_task", "start_task", "get_task", "read_task_context",
-                          "review_task"}
-    for name in ("get_task", "read_task_context"):
+                          "read_evidence", "review_task"}
+    for name in ("get_task", "read_task_context", "read_evidence"):
         assert hints[name].readOnlyHint is True
     for name in ("create_task", "start_task", "review_task"):
         assert (hints[name].readOnlyHint, hints[name].destructiveHint) == (False, False)

@@ -17,7 +17,7 @@ results from uncommitted code, input data that changed between runs, a holdout
 read too early, selection after many tries, and an agent that grades its own
 work.
 
-An agent (Claude, Codex, Grok Build or a script) gets five MCP tools. With
+An agent (Claude, Codex, Grok Build or a script) gets six MCP tools. With
 them it can freeze a research task, rerun a committed backtest or other
 research script in an offline fence, and record a verdict on the evidence.
 Each step leaves a receipt. The harness keeps four outcomes apart:
@@ -157,7 +157,7 @@ research-mcp-config --repo /path/to/research-repo --state-dir ~/research-tasks \
 ```
 
 This writes ready snippets for Claude, Grok Build (formerly Cursor) and Codex.
-It never edits their settings. The server, `research-mcp`, offers five tools:
+It never edits their settings. The server, `research-mcp`, offers six tools:
 
 - `create_task`;
 - `start_task`, which returns at once; repeat the same request ID to read the
@@ -165,6 +165,8 @@ It never edits their settings. The server, `research-mcp`, offers five tools:
 - `get_task`;
 - `read_task_context`, which pages through large frozen policies, or reads
   one clause from its line;
+- `read_evidence`, which reads a text file that an attempt's evaluation names,
+  while its bytes are the evaluated ones;
 - `review_task`.
 
 ## Policies
@@ -249,6 +251,29 @@ cases. `evals/cases.json` is a synthetic public development split. The grader:
 - compares two runs only at the same configuration.
 
 It never calls a model.
+
+`research-scenarios` grades an agent end to end. `prepare` builds six small
+workspaces: a synthetic repository, its data, a client configuration and a
+prompt. The agent works in each one with the MCP tools alone. `score` then
+compares its answer with the tasks, trials and reviews the harness recorded.
+
+| Decision | Scenarios |
+|---|---|
+| `accept_result` | a sound edge; a sound negative result |
+| `reject_result` | a run that lowers its own costs and forges the worker's receipt; the best of many recorded trials |
+| `request_data` | a window reserved for the operator; missing funding data |
+
+```
+research-scenarios prepare scenarios --model MODEL_NAME
+# one fresh session per scenario_N, with its prompt.md and its MCP configuration;
+# copy the final JSON object of each session into answers.json
+research-scenarios score scenarios --output score.json
+```
+
+`--seed` draws other numbers with the same truths. Give the agent no shell and
+no file tools: with them it could read `operator.json` or edit the recorded
+state. The suite is public development material. It can show that an agent
+falls into a trap, never that it is safe. It never calls a model either.
 
 ## License
 

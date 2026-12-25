@@ -265,7 +265,8 @@ async def test_real_stdio_handshake_tools_background_audit_and_review(audit_fixt
             initialized = await session.initialize()
             assert initialized.serverInfo.name == "research-agent-harness"
             tools = await session.list_tools()
-            assert {t.name for t in tools.tools} == {"create_task", "start_task", "get_task", "review_task", "read_task_context"}
+            assert {t.name for t in tools.tools} == {"create_task", "start_task", "get_task", "review_task",
+                                                     "read_task_context", "read_evidence"}
             created = await session.call_tool("create_task", {"spec": spec})
             assert not created.isError, created
             task_id = created.structuredContent["task_id"]
@@ -282,6 +283,9 @@ async def test_real_stdio_handshake_tools_background_audit_and_review(audit_fixt
             assert snapshot["launches"][0]["status"] == "complete", snapshot
             attempt = snapshot["attempts"][0]
             assert attempt["evaluation"]["integrity"] == "verified"
+            result = await session.call_tool("read_evidence", {"task_id": task_id, "attempt_id": attempt["attempt_id"],
+                                                               "name": "output/result.json"})
+            assert json.loads(result.structuredContent["text"]) == {"hypothesis_supported": False}
             result = await session.call_tool("review_task", {"task_id": task_id, "attempt_id": attempt["attempt_id"],
                 "review": {"reviewer": "protocol-test", "verdict": "rejected", "summary": "Valid negative fixture",
                            "evidence": ["output/result.json"], "human_corrections": 0}})

@@ -14,6 +14,7 @@ imports what this process imports, through ``PYTHONPATH``.
 """
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,12 +26,36 @@ from research_agent_harness._atomic import write_json_atomic
 from research_agent_harness.agent_task import (
     _assert_not_quarantined, _locked, _now, _read, add_review, create_task, load_task, run_task)
 from research_agent_harness.policy import DEFAULT_REFERENCE, load_policy
+from research_agent_harness.provenance import full_sha256
+
+#: The largest evidence file an agent can page through; a larger table is the operator's to open.
+MAX_EVIDENCE_BYTES = 16 << 20
 
 
 def _identifier(value, prefix):
     if not isinstance(value, str) or not re.fullmatch(prefix + r"[a-f0-9]{32}", value):
         raise ValueError("invalid " + prefix.rstrip("_") + " id")
     return value
+
+
+def _check_page(offset, limit, line):
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 12000:
+        raise ValueError("context page requires nonnegative offset and limit 1..12000")
+    if line is not None and (type(line) is not int or line < 1 or offset):
+        raise ValueError("line is a positive integer and takes the place of offset")
+
+
+def _page(content, offset, limit, line):
+    if line is not None:
+        # Lines end at "\n" only, as editors and an index of line numbers count them.
+        offset = sum(len(row) + 1 for row in content.split("\n")[:line - 1])
+        if offset >= len(content):
+            raise ValueError("line beyond the frozen context or evidence")
+    if offset > len(content):
+        raise ValueError("offset beyond the frozen context or evidence")
+    end = min(offset + limit, len(content))
+    return {"offset": offset, "next_offset": end if end < len(content) else None,
+            "total_characters": len(content), "text": content[offset:end]}
 
 
 class TaskService:
@@ -122,25 +147,37 @@ class TaskService:
 
     def read_context(self, task_id, name, *, offset=0, limit=12000, line=None):
         """One page of a frozen file, from a character ``offset`` or from the start of a 1-based ``line``."""
-        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 12000:
-            raise ValueError("context page requires nonnegative offset and limit 1..12000")
-        if line is not None and (type(line) is not int or line < 1 or offset):
-            raise ValueError("line is a positive integer and takes the place of offset")
+        _check_page(offset, limit, line)
         task = load_task(self._task(task_id))
         if name not in task["context"]:
             raise ValueError("path is not in frozen task context")
-        content = task["context"][name]
-        if line is not None:
-            # Lines end at "\n" only, as editors and an index of line numbers count them.
-            offset = sum(len(row) + 1 for row in content.split("\n")[:line - 1])
-            if offset >= len(content):
-                raise ValueError("line beyond frozen context")
-        if offset > len(content):
-            raise ValueError("offset beyond frozen context")
-        end = min(offset + limit, len(content))
         return {"task_id": task_id, "path": name, "context_sha256": task["context_sha256"],
-                "offset": offset, "next_offset": end if end < len(content) else None,
-                "total_characters": len(content), "text": content[offset:end]}
+                **_page(task["context"][name], offset, limit, line)}
+
+    def read_evidence(self, task_id, attempt_id, name, *, offset=0, limit=12000, line=None):
+        """One page of a file an evaluation names, while its bytes are the ones the evaluation bound."""
+        _check_page(offset, limit, line)
+        if not isinstance(attempt_id, str) or not re.fullmatch(r"attempt_[0-9]{3,}", attempt_id):
+            raise ValueError("invalid attempt id")
+        attempt = self._task(task_id) / attempt_id
+        if not (attempt / "evaluation.json").is_file():
+            raise ValueError("attempt has no evaluation")
+        if _read(attempt / "attempt.json").get("evaluation_sha256") != full_sha256(attempt / "evaluation.json"):
+            raise ValueError("evaluation changed after attempt")
+        row = _read(attempt / "evaluation.json").get("artifacts", {}).get(name)
+        if row is None:
+            raise ValueError("the evaluation names no such evidence")
+        if Path(row["path"]).stat().st_size > MAX_EVIDENCE_BYTES:
+            raise ValueError(f"evidence is larger than {MAX_EVIDENCE_BYTES} bytes")
+        raw = Path(row["path"]).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != row["sha256"]:
+            raise ValueError("evidence changed since the evaluation")
+        try:
+            content = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("evidence is not UTF-8 text") from exc
+        return {"task_id": task_id, "attempt_id": attempt_id, "name": name, "sha256": row["sha256"],
+                **_page(content, offset, limit, line)}
 
     def start(self, task_id, request_id, *, session_id=None, model=None):
         """Return promptly; repeat the same request ID to retrieve its receipt."""

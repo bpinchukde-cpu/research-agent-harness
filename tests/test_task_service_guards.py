@@ -17,6 +17,7 @@ import pytest
 
 from research_agent_harness._atomic import write_json_atomic
 from research_agent_harness.agent_task import _read, run_task
+from research_agent_harness.provenance import full_sha256
 from research_agent_harness.task_service import (
     TaskService,
     _execute_launch,
@@ -390,7 +391,7 @@ def test_a_page_request_outside_its_declared_bounds_is_refused(audit_fixture,
 def test_an_offset_past_the_end_is_an_error_and_not_an_empty_page(audit_fixture):
     """An empty page reads as "nothing more to see", which is a different fact."""
     service, task_id = _created(audit_fixture)
-    with pytest.raises(ValueError, match="offset beyond frozen context"):
+    with pytest.raises(ValueError, match="offset beyond the frozen context"):
         service.read_context(task_id, "policy.md", offset=10_000)
 
 
@@ -420,7 +421,7 @@ def test_a_clause_is_read_from_its_line_without_the_pages_before_it(paged):
 @pytest.mark.parametrize("line", [5, 10_000])
 def test_a_line_past_the_end_is_an_error_and_not_an_empty_page(paged, line):
     service, task_id = paged
-    with pytest.raises(ValueError, match="line beyond frozen context"):
+    with pytest.raises(ValueError, match="line beyond the frozen context"):
         service.read_context(task_id, "policy.md", line=line)
 
 
@@ -430,6 +431,75 @@ def test_a_line_is_a_positive_integer_and_replaces_the_offset(paged, kwargs):
     service, task_id = paged
     with pytest.raises(ValueError, match="line is a positive integer"):
         service.read_context(task_id, "policy.md", **kwargs)
+
+
+# ── an attempt's evidence ────────────────────────────────────────────────────
+
+@pytest.fixture
+def audited(audit_fixture):
+    """A service, its task's only attempt and the output that attempt's evaluation names."""
+    service, task_id = _created(audit_fixture)
+    attempt, _ = run_task(service.state_dir / task_id)
+    return service, task_id, attempt, audit_fixture[2]
+
+
+def test_an_agent_reads_the_evidence_an_evaluation_names(audited):
+    service, task_id, attempt, artifact = audited
+    page = service.read_evidence(task_id, attempt.name, "output/result.json")
+    assert page["text"] == artifact.read_text() == '{"hypothesis_supported": false}'
+    assert page["sha256"] == _read(attempt / "evaluation.json")["artifacts"]["output/result.json"]["sha256"]
+    assert service.read_evidence(task_id, attempt.name, "output/result.json", offset=2, limit=10)["text"] == "hypothesis"
+    assert json.loads(service.read_evidence(task_id, attempt.name, "@manifest")["text"])["status"] == "complete"
+
+
+@pytest.mark.parametrize("name", ["output/other.json", "engine.py", "../manifest.json", "@evaluation"])
+def test_a_file_the_evaluation_does_not_name_is_not_evidence(audited, name):
+    service, task_id, attempt, _ = audited
+    with pytest.raises(ValueError, match="names no such evidence"):
+        service.read_evidence(task_id, attempt.name, name)
+
+
+@pytest.mark.parametrize("attempt_id", ["../attempt_001", "attempt_001/..", "attempt_1", "", None])
+def test_evidence_is_read_from_a_named_attempt_only(audited, attempt_id):
+    service, task_id, _, _ = audited
+    with pytest.raises(ValueError, match="invalid attempt id"):
+        service.read_evidence(task_id, attempt_id, "output/result.json")
+    with pytest.raises(ValueError, match="attempt has no evaluation"):
+        service.read_evidence(task_id, "attempt_002", "output/result.json")
+
+
+def test_evidence_that_changed_since_its_evaluation_is_not_shown(audited):
+    service, task_id, attempt, artifact = audited
+    artifact.write_text('{"hypothesis_supported": true}')
+    with pytest.raises(ValueError, match="evidence changed since the evaluation"):
+        service.read_evidence(task_id, attempt.name, "output/result.json")
+    # An evaluation rewritten to match the new bytes is refused as well.
+    evaluation = _read(attempt / "evaluation.json")
+    evaluation["artifacts"]["output/result.json"]["sha256"] = full_sha256(artifact)
+    write_json_atomic(attempt / "evaluation.json", evaluation)
+    with pytest.raises(ValueError, match="evaluation changed after attempt"):
+        service.read_evidence(task_id, attempt.name, "output/result.json")
+
+
+@pytest.mark.parametrize("content,reason", [(b"\xff\xfe", "not UTF-8 text"), (b"x" * 33, "larger than 32 bytes")])
+def test_binary_or_oversized_evidence_is_refused(audit_fixture, monkeypatch, content, reason):
+    repo, run, artifact, _, _ = audit_fixture
+    artifact.write_bytes(content)
+    manifest = _read(run / "manifest.json")
+    manifest["artifacts"]["output/result.json"] = full_sha256(artifact)
+    write_json_atomic(run / "manifest.json", manifest)
+    monkeypatch.setattr("research_agent_harness.task_service.MAX_EVIDENCE_BYTES", 32)
+    service, task_id = _created(audit_fixture)
+    attempt, _ = run_task(service.state_dir / task_id)
+    with pytest.raises(ValueError, match=reason):
+        service.read_evidence(task_id, attempt.name, "output/result.json")
+
+
+@pytest.mark.parametrize("kwargs", [{"limit": 12001}, {"offset": -1}, {"line": 0}])
+def test_an_evidence_page_has_the_bounds_of_a_context_page(audited, kwargs):
+    service, task_id, attempt, _ = audited
+    with pytest.raises(ValueError, match="nonnegative offset and limit|line is a positive integer"):
+        service.read_evidence(task_id, attempt.name, "output/result.json", **kwargs)
 
 
 # ── one unfinished launch at a time ──────────────────────────────────────────

@@ -27,6 +27,7 @@ research-run = "research_agent_harness.run_cli:main"
 research-eval = "research_agent_harness.eval_cli:main"
 research-mcp = "research_agent_harness.mcp_server:main"
 research-mcp-config = "research_agent_harness.configure_mcp:main"
+research-scenarios = "research_agent_harness.scenario_eval:main"
 
 [tool.setuptools]
 packages = ["research_agent_harness"]
