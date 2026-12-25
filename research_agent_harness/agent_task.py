@@ -20,7 +20,8 @@ from uuid import uuid4
 from research_agent_harness._atomic import write_json_atomic
 from research_agent_harness.policy import DEFAULT_REFERENCE, load_policy
 from research_agent_harness.provenance import full_sha256, source_tree_fingerprint
-from research_agent_harness.recorded_runner import _inventory, _relative, run_recorded_script
+from research_agent_harness.recorded_runner import (_inventory, _relative, committed_files, run_recorded_script,
+                                                    select_checkout)
 
 
 def _now():
@@ -170,15 +171,19 @@ def create_task(spec, repo, output_root, *, admit=None, policy=DEFAULT_REFERENCE
     inputs, subject = [], None
     if spec["kind"] == "rerun":
         run = frozen["run_spec"]
-        if not isinstance(run, dict) or set(run) != {"entrypoint", "args", "seed", "inputs"}:
-            raise ValueError("run_spec must use the recorded runner's four-field schema")
+        if not isinstance(run, dict) or set(run) - {"files"} != {"entrypoint", "args", "seed", "inputs"}:
+            raise ValueError("run_spec must use the recorded runner's four-field schema, plus optional files")
         entry = _relative(run["entrypoint"])
         if (entry.suffix != ".py" or type(run["seed"]) is not int or not 0 <= run["seed"] < 2**32
                 or not isinstance(run["args"], list) or any(not isinstance(x, str) for x in run["args"])
                 or not isinstance(run["inputs"], list)):
             raise ValueError("invalid recorded research specification")
+        files = committed_files(run)
         # The run executes this commit: the policy judges its entry point before anything is frozen.
-        rules.check_entrypoint(_git(repo, "archive", "--format=tar", commit), entry.as_posix())
+        archive = _git(repo, "archive", "--format=tar", commit)
+        rules.check_entrypoint(archive, entry.as_posix())
+        if files:  # Without named files the launcher's own selection is the only one needed.
+            select_checkout(rules, archive, entry.as_posix(), files)
         for row in run["inputs"]:
             if not isinstance(row, dict) or set(row) != {"source", "target"}:
                 raise ValueError("input requires source and target")

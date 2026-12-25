@@ -30,6 +30,7 @@ from pathlib import Path
 import pytest
 
 from research_agent_harness import docker_runner as module
+from research_agent_harness.policy import Policy
 
 IMAGE_ID = "sha256:" + "a" * 64
 _REAL_RUN = subprocess.run
@@ -629,3 +630,45 @@ def test_a_link_committed_to_the_pinned_commit_is_refused(stand):
     with pytest.raises(ValueError, match="links/special files require an explicit"):
         module.run_docker_recorded_script(repo, spec, output,
                                           image="research:latest", timeout_seconds=30)
+
+
+# ── the checkout ─────────────────────────────────────────────────────────────
+
+def _named_only(archive, entrypoint, files):
+    return {entrypoint, *files}
+
+
+#: Named as "test_docker_transport:NARROW" by the test below.
+NARROW = Policy(name="narrow", checkout=_named_only)
+
+
+@pytest.mark.parametrize("files, expected", [
+    ([], {"entry.py"}), (["config/run.yaml"], {"entry.py", "config/run.yaml"}),
+])
+def test_only_the_selected_committed_files_reach_the_engine(stand, files, expected):
+    """The run volume gets the policy's selection; a file it leaves out is not copied."""
+    repo, spec, output, _, engine = stand
+    for name in ("config/run.yaml", "reports/table.csv"):
+        (repo / name).parent.mkdir(exist_ok=True)
+        (repo / name).write_text("fixture\n")
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+         "commit", "-qm", "data"], cwd=repo, check=True)
+    run_dir, status = module.run_docker_recorded_script(
+        repo, {**spec, "files": files}, output, image="research:latest", timeout_seconds=30,
+        policy="test_docker_transport:NARROW")
+    assert status == "complete"
+    copied = {path.relative_to(engine.run_volume / "checkout").as_posix()
+              for path in (engine.run_volume / "checkout").rglob("*") if path.is_file()}
+    assert copied - {"result.txt"} == expected
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    assert manifest["checkout_files"] == len(expected) and manifest["spec"]["files"] == files
+
+
+def test_a_named_file_the_commit_lacks_stops_before_the_engine(stand):
+    repo, spec, output, _, engine = stand
+    with pytest.raises(ValueError, match="files must exist in the pinned commit: missing.yaml"):
+        module.run_docker_recorded_script(repo, {**spec, "files": ["missing.yaml"]}, output,
+                                          image="research:latest", timeout_seconds=30)
+    assert engine.calls == [] and not output.exists()

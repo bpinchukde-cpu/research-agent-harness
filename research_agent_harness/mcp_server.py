@@ -18,7 +18,9 @@ budget: {max_attempts: positive int, worker_timeout_seconds: positive number};
 context_files: committed relative paths; completion_criteria: nonempty string list.
 For audit add run_directory (absolute saved recorded-run path).
 For rerun add run_spec: {entrypoint: relative .py path, args: string list,
-seed: integer 0..2**32-1, inputs: [{source: absolute path, target: relative path}]}.
+seed: integer 0..2**32-1, inputs: [{source: absolute path, target: relative path}]},
+and optionally files: [committed relative path], the committed files the run reads
+beside its entrypoint. The policy may leave every other committed file out.
 Inputs and old runs must stay inside operator-configured roots. Execution, the
 policy, the max_attempts cap and the number of rerun tasks per UTC day are set by
 the operator. Every rerun attempt is recorded in a trial registry keyed by

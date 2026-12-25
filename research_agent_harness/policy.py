@@ -24,6 +24,11 @@ def accept(*_):
     """Refuse nothing."""
 
 
+def whole_commit(archive, entrypoint, files):
+    """Check out every file of the commit."""
+    return None
+
+
 @dataclass(frozen=True)
 class Policy:
     """Hooks and names that adapt the harness to one research repository.
@@ -41,6 +46,14 @@ class Policy:
     path, "target": relative path, "files": {relative path: sha256}}``; a file
     input lists one file, ``"."``.
 
+    ``checkout(archive, entrypoint, files)`` returns the committed paths the run's
+    checkout holds, or ``None`` for the whole commit. ``files`` is a tuple of the
+    committed paths the run spec names. A script cannot read a committed file its
+    checkout lacks, so a narrow checkout keeps data in the repository from
+    passing ``check_inputs`` by. The answer must hold the entry point and every
+    path in ``files``, and only paths the commit has. A task that names ``files``
+    asks this hook at its creation too; every run asks it.
+
     ``env_prefix`` names the two variables a run sees: ``<prefix>_RUN_ID`` and
     ``<prefix>_RUN_DIR``. ``sources`` are files whose bytes an attempt receipt
     binds beside the harness's own. ``description`` tells an agent, in a
@@ -51,6 +64,7 @@ class Policy:
     context: object = requested_files
     check_entrypoint: object = accept
     check_inputs: object = accept
+    checkout: object = whole_commit
     env_prefix: str = "RESEARCH_AGENT"
     sources: tuple = ()
     description: str = ""
@@ -88,4 +102,5 @@ __all__ = [
     "accept",
     "load_policy",
     "requested_files",
+    "whole_commit",
 ]

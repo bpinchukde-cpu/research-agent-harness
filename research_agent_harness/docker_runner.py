@@ -4,7 +4,8 @@ Uses named volumes and docker cp, not host bind paths. The daemon may therefore
 live on a different OS/server. It never mounts the Docker socket in the worker.
 
 Before the engine is called or a run directory exists, the policy's
-``check_entrypoint`` and ``check_inputs`` run, as in the macOS launcher. The worker
+``check_entrypoint``, ``checkout`` and ``check_inputs`` run, as in the macOS
+launcher; only the committed files ``checkout`` selects are copied in. The worker
 is this package's copy staged beside the checkout, never code from the checkout or
 the image. The host fingerprints the checkout's sources before the run and again
 on the checkout restored from the container; the container's own ``worker.json``
@@ -33,7 +34,8 @@ from research_agent_harness._atomic import write_json_atomic
 from research_agent_harness.docker_worker import RUN_ROOT
 from research_agent_harness.policy import DEFAULT_REFERENCE, load_policy
 from research_agent_harness.provenance import source_tree_fingerprint
-from research_agent_harness.recorded_runner import WORKER_ROOT, _inventory, _relative, _stage_worker
+from research_agent_harness.recorded_runner import (WORKER_ROOT, _inventory, _relative, _stage_worker,
+                                                    committed_files, select_checkout)
 
 
 #: The worker's user and group: not root, and no account in the image is needed.
@@ -104,19 +106,21 @@ def run_docker_recorded_script(repo, spec, output_root, *, image, context=None, 
     if type(timeout_seconds) not in (int, float) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
         raise ValueError("docker worker requires a finite positive timeout")
     check_limits(cpus, memory_mib)
-    if not isinstance(spec, dict) or set(spec) != {"entrypoint", "args", "seed", "inputs"}:
+    if not isinstance(spec, dict) or set(spec) - {"files"} != {"entrypoint", "args", "seed", "inputs"}:
         raise ValueError("recorded run requires entrypoint, args, seed and explicit inputs")
     entry = _relative(spec["entrypoint"])
     if (entry.suffix != ".py" or type(spec["seed"]) is not int or not 0 <= spec["seed"] < 2**32
             or not isinstance(spec["args"], list) or any(not isinstance(x, str) for x in spec["args"])
             or not isinstance(spec["inputs"], list)):
         raise ValueError("invalid recorded research specification")
+    named = committed_files(spec)
     rules = load_policy(policy)
     repo, output_root = Path(repo).resolve(), Path(output_root).resolve()
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
-    # The policy sees the archive the run extracts, before the engine holds anything.
+    # The policy sees the archive the run extracts from, before the engine holds anything.
     archive = subprocess.check_output(["git", "archive", "--format=tar", commit], cwd=repo)
     rules.check_entrypoint(archive, entry.as_posix())
+    chosen = select_checkout(rules, archive, entry.as_posix(), named)
     inputs = []
     for row in spec["inputs"]:
         if not isinstance(row, dict) or set(row) != {"source", "target"}:
@@ -139,9 +143,8 @@ def run_docker_recorded_script(repo, spec, output_root, *, image, context=None, 
     with tarfile.open(fileobj=io.BytesIO(archive)) as source:
         if any(not (m.isfile() or m.isdir()) for m in source.getmembers()):
             raise ValueError("code archive links/special files require an explicit snapshot")
-        source.extractall(workspace, filter="data")
-    if not (workspace / entry).is_file():
-        raise ValueError("entrypoint must exist in the pinned commit")
+        source.extractall(workspace, filter="data",
+                          members=[member for member in source.getmembers() if member.name in chosen])
     worker_sha256 = _stage_worker(run_dir)
     for row in inputs:
         target = workspace / row["target"]
@@ -151,7 +154,8 @@ def run_docker_recorded_script(repo, spec, output_root, *, image, context=None, 
     # Measured on the host: the container writes worker.json and could forge it.
     launcher_source = source_tree_fingerprint(workspace)
     manifest = {"schema_version": 1, "run_id": run_dir.name, "status": "running", "git_commit": commit,
-                "archive_sha256": hashlib.sha256(archive).hexdigest(), "inputs": inputs, "spec": spec,
+                "archive_sha256": hashlib.sha256(archive).hexdigest(), "checkout_files": len(baseline),
+                "inputs": inputs, "spec": spec,
                 "launcher_source": launcher_source, "policy": policy, "worker_sha256": worker_sha256,
                 "execution": {"backend": "docker", "image": image_id, "context": context,
                               "cpus": cpus, "memory_mib": memory_mib, "user": WORKER_USER},

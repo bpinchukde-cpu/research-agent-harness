@@ -34,7 +34,9 @@ Each step leaves a receipt. The harness keeps four outcomes apart:
   that changed after creation does not run.
 - **The committed code runs.** A rerun extracts `git archive` of the task's
   commit into a fresh checkout. Uncommitted edits never run. A rerun refuses
-  to start when HEAD has moved since the task was created.
+  to start when HEAD has moved since the task was created. A policy can narrow
+  the checkout to the files a run needs, so a script cannot read committed
+  data that its task never named.
 - **Inputs are hashed before and after.** Every declared input file is hashed
   at task creation, at launch and after the run. A run whose inputs changed is
   failed.
@@ -130,6 +132,11 @@ A task spec names everything the run needs:
 }
 ```
 
+`run_spec` takes one more, optional key. `files` lists committed paths the run
+reads beside its entry point, for example `["config/baseline.yaml"]`. The
+default policy checks out the whole commit, so it matters only under a policy
+that narrows the checkout.
+
 The operator works with the task through the CLI:
 
 ```
@@ -190,6 +197,9 @@ The hooks:
 - `check_entrypoint(archive, entrypoint)` sees the commit's archive before a
   rerun.
 - `check_inputs(inputs)` sees the declared inputs with their hashes.
+- `checkout(archive, entrypoint, files)` returns the committed paths the run's
+  checkout holds, or `None` for the whole commit. The answer must hold the
+  entry point and every path in `files`.
 
 A hook raises `ValueError` to refuse. It runs before any task or run
 directory exists.
@@ -203,7 +213,8 @@ Two more fields:
 The operator passes the reference with `--policy`. A task records it, and
 every run of that task uses it again.
 
-The default policy freezes only the named files and refuses nothing.
+The default policy freezes only the named files, checks out the whole commit
+and refuses nothing.
 
 ## What a task directory holds
 

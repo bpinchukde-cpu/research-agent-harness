@@ -3,9 +3,10 @@
 The macOS launcher fences reads to declared inputs, checkout and Python/system
 runtime, and fences writes to the new run. It never modifies the original tree.
 
-Before a run starts, the policy's ``check_entrypoint`` sees the commit's archive
-and ``check_inputs`` the declared inputs (``research_agent_harness.policy``); a
-refused run never gets a directory. The worker is this package's own copy, staged
+Before a run starts, the policy's ``check_entrypoint`` sees the commit's archive,
+``checkout`` selects the committed files the run gets and ``check_inputs`` sees
+the declared inputs (``research_agent_harness.policy``); a refused run never gets
+a directory. The worker is this package's own copy, staged
 beside the checkout (``_stage_worker``), never code from the checkout. The
 launcher, not the worker, fingerprints the checkout's sources before and after
 the run: ``worker.json`` is written inside the fence by the process that runs the
@@ -58,6 +59,32 @@ def _relative(value):
     if path.is_absolute() or not path.parts or any(part in (".", "..") for part in path.parts):
         raise ValueError("checkout paths must be nonempty relative paths without traversal")
     return Path(value)
+
+
+def committed_files(spec):
+    """The committed files a run spec names beside its entry point (``files``, optional)."""
+    files = spec.get("files", [])
+    if not isinstance(files, list) or any(not isinstance(name, str) for name in files):
+        raise ValueError("files must be a list of committed relative paths")
+    return tuple(sorted({_relative(name).as_posix() for name in files}))
+
+
+def select_checkout(rules, archive, entrypoint, files):
+    """The committed paths the policy lets a run's checkout hold."""
+    with tarfile.open(fileobj=io.BytesIO(archive)) as source:
+        committed = {member.name for member in source.getmembers() if member.isfile()}
+    if entrypoint not in committed:
+        raise ValueError("entrypoint must exist in the pinned commit")
+    missing = sorted(set(files) - committed)
+    if missing:
+        raise ValueError("files must exist in the pinned commit: " + ", ".join(missing))
+    chosen = rules.checkout(archive, entrypoint, files)
+    if chosen is None:
+        return committed
+    chosen = set(chosen)
+    if not {entrypoint, *files} <= chosen <= committed:
+        raise ValueError("the policy's checkout must hold the entry point and the named files, all committed")
+    return chosen
 
 
 def _inventory(path):
@@ -232,30 +259,33 @@ def _run_worker(command, *, timeout_seconds=None, **kwargs):
 def run_recorded_script(repo, spec, output_root, *, timeout_seconds=None, policy=DEFAULT_REFERENCE):
     """Launch a tracked Python entrypoint from the pinned HEAD snapshot.
 
-    spec = {entrypoint, args, seed, inputs:[{source,target}]}. Input directories
-    are linked read-only through the OS fence and hashed completely before/after.
-    Untracked/dirty code is not silently substituted for the pinned commit. The
-    policy (an import reference) refuses entry points and inputs before the run
-    directory exists.
+    spec = {entrypoint, args, seed, inputs:[{source,target}]} and, optionally,
+    files:[committed path]. Input directories are linked read-only through the OS
+    fence and hashed completely before/after. Untracked/dirty code is not silently
+    substituted for the pinned commit. The policy (an import reference) refuses
+    entry points and inputs, and selects the committed files the checkout holds,
+    before the run directory exists.
     """
     if timeout_seconds is not None and (type(timeout_seconds) not in (int, float)
             or not math.isfinite(timeout_seconds) or timeout_seconds <= 0):
         raise ValueError("timeout_seconds must be finite and positive")
     if sys.platform != "darwin" or not Path("/usr/bin/sandbox-exec").is_file():
         raise RuntimeError("recorded legacy launcher currently requires macOS sandbox-exec")
-    if not isinstance(spec, dict) or set(spec) != {"entrypoint", "args", "seed", "inputs"}:
+    if not isinstance(spec, dict) or set(spec) - {"files"} != {"entrypoint", "args", "seed", "inputs"}:
         raise ValueError("recorded run requires entrypoint, args, seed and explicit inputs")
     entry = _relative(spec["entrypoint"])
     if (entry.suffix != ".py" or type(spec["seed"]) is not int or not 0 <= spec["seed"] < 2**32
             or not isinstance(spec["args"], list) or any(not isinstance(x, str) for x in spec["args"])
             or not isinstance(spec["inputs"], list)):
         raise ValueError("invalid recorded research specification")
+    files = committed_files(spec)
     rules = load_policy(policy)
     repo, output_root = Path(repo).resolve(), Path(output_root).resolve()
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
-    # The policy sees the archive the run extracts.
+    # The policy sees the archive the run extracts from.
     archive = subprocess.check_output(["git", "archive", "--format=tar", commit], cwd=repo)
     rules.check_entrypoint(archive, entry.as_posix())
+    chosen = select_checkout(rules, archive, entry.as_posix(), files)
     inputs = []
     for row in spec["inputs"]:
         if set(row) != {"source", "target"}:
@@ -269,7 +299,8 @@ def run_recorded_script(repo, spec, output_root, *, timeout_seconds=None, policy
         inputs.append(dict(source=str(source), target=str(target), files=_inventory(source)))
     rules.check_inputs(inputs)
     normalized = dict(entrypoint=str(entry), args=list(spec["args"]), seed=spec["seed"],
-                      inputs=[dict(source=row["source"], target=row["target"]) for row in inputs])
+                      inputs=[dict(source=row["source"], target=row["target"]) for row in inputs],
+                      files=list(files))
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
     run_dir = output_root / f"research_{stamp}_{uuid.uuid4().hex}"
     run_dir.mkdir(parents=True, exist_ok=False)
@@ -278,9 +309,8 @@ def run_recorded_script(repo, spec, output_root, *, timeout_seconds=None, policy
     with tarfile.open(fileobj=io.BytesIO(archive)) as source:
         if any(member.issym() or member.islnk() for member in source.getmembers()):
             raise ValueError("code archive symlinks require an explicit snapshot")
-        source.extractall(workspace, filter="data")
-    if not (workspace / entry).is_file():
-        raise ValueError("entrypoint must exist in the pinned commit")
+        source.extractall(workspace, filter="data",
+                          members=[member for member in source.getmembers() if member.name in chosen])
     worker_sha256 = _stage_worker(run_dir)
     baseline = _inventory(workspace)
     # Measured here, outside the fence: worker.json is written by the process that
@@ -296,7 +326,8 @@ def run_recorded_script(repo, spec, output_root, *, timeout_seconds=None, policy
     (run_dir / "profile.sb").write_text(_profile(run_dir, inputs))
     (run_dir / "scratch").mkdir()
     manifest = dict(schema_version=1, run_id=run_dir.name, status="running", git_commit=commit,
-                    archive_sha256=hashlib.sha256(archive).hexdigest(), inputs=inputs, spec=normalized,
+                    archive_sha256=hashlib.sha256(archive).hexdigest(), checkout_files=len(baseline),
+                    inputs=inputs, spec=normalized,
                     launcher_source=launcher_source, policy=policy, worker_sha256=worker_sha256)
     manifest_path = run_dir / "manifest.json"
     write_json_atomic(manifest_path, manifest)
@@ -357,8 +388,10 @@ def run_recorded_script(repo, spec, output_root, *, timeout_seconds=None, policy
 
 __all__ = [
     "StaleRecordedRun",
+    "committed_files",
     "require_current_run",
     "run_recorded_script",
+    "select_checkout",
 ]
 
 
