@@ -112,7 +112,18 @@ staged beside the checkout, never code from the checkout or the image.
 
 ## Quick start
 
-A task spec names everything the run needs:
+To see a rerun on macOS without a repository of your own, install the package
+from a clone and run the example:
+
+```
+./examples/quickstart/run.sh
+```
+
+It builds a small repository in a temporary folder, freezes a task and reruns
+it offline. Then it changes the input file. The second run fails, because the
+file no longer matches the hash in the task.
+
+For your own work, a task spec names everything the run needs:
 
 ```json
 {
