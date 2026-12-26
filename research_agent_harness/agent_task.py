@@ -17,7 +17,7 @@ import subprocess
 import time
 from uuid import uuid4
 
-from research_agent_harness._atomic import write_json_atomic
+from research_agent_harness._atomic import read_json as _read, write_json_atomic
 from research_agent_harness.policy import DEFAULT_REFERENCE, load_policy
 from research_agent_harness.provenance import full_sha256, source_tree_fingerprint
 from research_agent_harness.recorded_runner import (_inventory, _relative, committed_files, run_recorded_script,
@@ -42,10 +42,6 @@ def _harness_sha256(policy):
 def _assert_not_quarantined(directory):
     if any(_read(p).get("requires_worker_cleanup") for p in directory.glob("launch_*.json")):
         raise ValueError("task quarantined: inspect orphan workers/containers before creating a revised task")
-
-
-def _read(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def _git(repo, *args, **options):

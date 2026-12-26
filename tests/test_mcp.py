@@ -276,6 +276,7 @@ async def test_real_stdio_handshake_tools_background_audit_and_review(audit_fixt
             assert not result.isError, result
             for _ in range(100):
                 result = await session.call_tool("get_task", {"task_id": task_id})
+                assert not result.isError, result
                 snapshot = result.structuredContent
                 if snapshot["launches"][0]["status"] in {"complete", "failed"}:
                     break

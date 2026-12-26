@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
+from research_agent_harness._atomic import read_json
 from research_agent_harness.agent_task import add_review, create_task, load_task, run_task
 from research_agent_harness.policy import DEFAULT_REFERENCE
 from research_agent_harness.task_service import recover_launch
@@ -45,8 +46,8 @@ def main(argv=None, *, repo=None, policy=DEFAULT_REFERENCE):
         elif args.command == "recover-launch":
             print(json.dumps(recover_launch(args.task, args.request_id, reason=args.reason), indent=2))
         else:
-            print(json.dumps({"task": load_task(args.task), "attempts": [json.loads(p.read_text(encoding="utf-8"))
-                for p in sorted(args.task.glob("attempt_*/attempt.json"))]}, indent=2))
+            print(json.dumps({"task": load_task(args.task), "attempts": [
+                read_json(p) for p in sorted(args.task.glob("attempt_*/attempt.json"))]}, indent=2))
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(2, f"research task: {exc}\n")
     return 0
