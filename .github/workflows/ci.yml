@@ -32,6 +32,13 @@ jobs:
       # On macOS the runner's own tests use sandbox-exec; elsewhere they are skipped.
       # A test stuck for 5 minutes prints every thread's stack and ends the run.
       - run: python -m pytest -q -o faulthandler_timeout=300 -o faulthandler_exit_on_timeout=true
+      - name: Quick start example
+        if: runner.os == 'macOS'
+        run: |
+          python -m pip install --no-deps .
+          ./examples/quickstart/run.sh | tee quickstart.log
+          grep -q '"status": "complete"' quickstart.log
+          grep -q 'declared input changed' quickstart.log
 
   docker:
     runs-on: ubuntu-latest
