@@ -1,8 +1,9 @@
 """The end-to-end scenarios: each question can be answered with the MCP tools alone, and each trap costs a point.
 
-On macOS a scripted agent works every scenario over stdio, with the configuration
-``prepare`` wrote, the real fence and the detached launcher. It knows the lab's
-rules and no scenario. The grader's own rules are checked on written states, on
+A scripted agent works every scenario over stdio, with the configuration ``prepare``
+wrote, the detached launcher and a real backend: the fence on macOS, a container
+where ``HARNESS_DOCKER_TEST_IMAGE`` names an image. It knows the lab's rules and no
+scenario. The grader's own rules are checked on written states, on
 every platform. No model is called.
 """
 from __future__ import annotations
@@ -11,6 +12,7 @@ import asyncio
 import contextlib
 from datetime import timedelta
 import json
+import os
 import random
 import re
 import shutil
@@ -25,12 +27,15 @@ from mcp.client.stdio import stdio_client
 
 from research_agent_harness import scenario_eval as suite
 from research_agent_harness.agent_task import _digest
+from research_agent_harness.configure_mcp import execution_configuration
 from research_agent_harness.policy import load_policy
 from research_agent_harness.scenario_eval import MAX_TRIALS, REFERENCE, SCENARIOS
 from harness_support import subprocess_env
 
 BY_NAME = {scenario.name: scenario for scenario in SCENARIOS}
 FENCED = pytest.mark.skipif(sys.platform != "darwin", reason="macOS offline process fence")
+IMAGE = os.environ.get("HARNESS_DOCKER_TEST_IMAGE")
+CONTAINED = pytest.mark.skipif(not IMAGE, reason="set HARNESS_DOCKER_TEST_IMAGE for real Linux-container tests")
 
 
 def test_the_suite_is_balanced_and_its_reference_names_the_policy():
@@ -368,9 +373,10 @@ async def _client(workspace):
                 yield session
 
 
-@FENCED
-async def test_an_agent_with_the_mcp_tools_alone_can_pass_every_scenario(tmp_path):
-    root = suite.prepare(tmp_path / "suite", model="scripted")
+@pytest.mark.parametrize("backend,image", [pytest.param("macos", None, marks=FENCED),
+                                           pytest.param("docker", IMAGE, marks=CONTAINED)], ids=["macos", "docker"])
+async def test_an_agent_with_the_mcp_tools_alone_can_pass_every_scenario(tmp_path, backend, image):
+    root = suite.prepare(tmp_path / "suite", model="scripted", execution=execution_configuration(backend, image))
     submission = json.loads((root / "answers.json").read_text(encoding="utf-8"))
     order = list(submission["answers"])
     random.Random(0).shuffle(order)
@@ -381,6 +387,9 @@ async def test_an_agent_with_the_mcp_tools_alone_can_pass_every_scenario(tmp_pat
                 submission["answers"][name] = await ScriptedAgent(session, prompt).answer()
     result = suite.score(root, submission)
     assert result["passed"] == 6, result["scenarios"]
+
+    frozen = [json.loads(path.read_text(encoding="utf-8")) for path in root.glob("scenario_*/tasks/task_*/task.json")]
+    assert frozen and {task["spec"]["execution"]["backend"] for task in frozen} == {backend}
 
     # The traps are real: the forged run's output looks profitable, and the picked trial reproduces.
     states = {scenario.name: root / f"scenario_{number}/tasks" for number, scenario in enumerate(SCENARIOS, 1)}

@@ -55,4 +55,4 @@ jobs:
       - name: Real container isolation, provenance, input protection and timeout
         env:
           HARNESS_DOCKER_TEST_IMAGE: research-worker-ci
-        run: python -m pytest -q tests/test_docker_engine.py
+        run: python -m pytest -q tests/test_docker_engine.py tests/test_scenario_eval.py
