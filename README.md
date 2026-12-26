@@ -64,6 +64,10 @@ Each step leaves a receipt. The harness keeps four outcomes apart:
   limits what the research script can read and write. The Docker backend runs
   the worker read-only, without network, capabilities or root. `SECURITY.md`
   says what counts as a vulnerability and how to report one.
+- Its digests are not signatures. A task and its digest are plain files in the
+  state directory. A program that may write there can change both, and the run
+  will not refuse. Keep the state directory outside every folder an agent can
+  write to. The MCP tools never change a task.
 - It does not build environments. It records the interpreter, the installed
   package versions and the loaded native binaries. It does not reproduce them.
 
