@@ -1,7 +1,10 @@
 #!/bin/sh
 # Freeze a toy task, rerun it offline, then change the input and watch the next run fail.
-# Needs macOS (sandbox-exec) and the research-task command on PATH.
+# Needs the research-task command on PATH. On macOS it uses sandbox-exec; with the name of
+# a worker image, run.sh IMAGE, it uses Docker, which is the way to run it on Linux.
 set -eu
+execution=
+if [ $# -gt 0 ]; then execution="\"execution\": {\"backend\": \"docker\", \"image\": \"$1\"},"; fi
 here=$(cd "$(dirname "$0")" && pwd -P)
 work=$(mktemp -d)
 work=$(cd "$work" && pwd -P)
@@ -14,7 +17,7 @@ git -C "$work/repo" -c user.name=demo -c user.email=demo@example.com commit -qm 
 cat > "$work/spec.json" <<JSON
 {
   "goal": "Rerun the toy baseline on the frozen sample",
-  "kind": "rerun",
+  "kind": "rerun", $execution
   "budget": {"max_attempts": 2, "worker_timeout_seconds": 60},
   "context_files": ["docs/method.md"],
   "completion_criteria": ["The rerun completes and its outputs match their hashes"],

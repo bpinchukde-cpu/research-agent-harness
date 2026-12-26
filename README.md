@@ -120,11 +120,18 @@ staged beside the checkout, never code from the checkout or the image.
 
 ## Quick start
 
-To see a rerun on macOS without a repository of your own, install the package
-from a clone and run the example:
+To see a rerun without a repository of your own, install the package from a
+clone and run the example. On macOS:
 
 ```
 ./examples/quickstart/run.sh
+```
+
+On Linux the run needs Docker. Build the example worker image once and name it:
+
+```
+docker build -t research-worker -f docker/worker.Dockerfile .
+./examples/quickstart/run.sh research-worker
 ```
 
 It builds a small repository in a temporary folder, freezes a task and reruns
