@@ -102,7 +102,7 @@ def test_an_engine_that_does_not_know_the_image_fails_rather_than_pulling(
         raise subprocess.CalledProcessError(1, cmd, stderr="No such image")
 
     monkeypatch.setattr(dr.subprocess, "run", run)
-    with pytest.raises(subprocess.CalledProcessError):
+    with pytest.raises(ValueError, match="absent:tag: No such image"):
         dr.resolve_image("absent:tag")
 
 

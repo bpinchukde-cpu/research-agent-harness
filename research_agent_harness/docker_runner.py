@@ -67,8 +67,12 @@ def resolve_image(image, context=None):
     """Pin a pre-provisioned image ID on the selected engine. Never implicitly pull."""
     if not isinstance(image, str) or not image or image.startswith("-"):
         raise ValueError("docker backend requires a pre-provisioned image")
-    result = subprocess.run([*_command(context), "image", "inspect", image], check=True,
-                            capture_output=True, text=True, encoding="utf-8", timeout=30)
+    try:
+        result = subprocess.run([*_command(context), "image", "inspect", image], check=True,
+                                capture_output=True, text=True, encoding="utf-8", timeout=30)
+    except subprocess.CalledProcessError as exc:
+        # No such image, or no engine behind the command; docker says which.
+        raise ValueError(f"docker cannot inspect the image {image}: {(exc.stderr or '').strip()}") from exc
     record = json.loads(result.stdout)[0]
     if record.get("Os") != "linux" or not re.fullmatch(r"sha256:[a-f0-9]{64}", record.get("Id", "")):
         raise ValueError("docker research worker requires a Linux image with a content-addressed ID")
