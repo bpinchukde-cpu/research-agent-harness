@@ -97,7 +97,9 @@ python -m pytest
     stays denied.
 
   The directories above each root can be opened and listed, but their other
-  files cannot be read. Everything the profile does not deny stays allowed,
+  files cannot be read. The symlinks that lead to the interpreter can be read
+  too, because a virtual environment often names its Python through them.
+  Everything the profile does not deny stays allowed,
   for example starting allowed programs, signals and shared memory. Inside
   the fence `/etc` and `/var` do not resolve, so local time is UTC and the
   system's named time zones are not found. The task's timeout applies; there

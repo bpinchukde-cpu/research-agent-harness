@@ -156,6 +156,29 @@ _SYSTEM_READ_ROOTS = ("/System", "/usr", "/bin", "/sbin", "/dev", "/private/etc"
                       "/Library/Frameworks", "/opt/homebrew/opt", "/opt/homebrew/Cellar")
 
 
+def _followed_links(path):
+    """Every symlink the kernel follows on the way to the file ``path`` names, in order."""
+    path = Path(path).absolute()
+    links, done, rest = [], Path(path.anchor), list(reversed(path.parts[1:]))
+    while rest:
+        part = rest.pop()
+        if part == "..":
+            done = done.parent
+            continue
+        step = done / part
+        if not step.is_symlink():
+            done = step
+            continue
+        if len(links) == 40:  # past the kernel's own limit: a loop, not an interpreter
+            raise ValueError(f"too many symlinks on the way to {path}")
+        links.append(str(step))
+        target = Path(os.readlink(step))
+        if target.is_absolute():
+            done = Path(target.anchor)
+        rest.extend(reversed(target.parts[1:] if target.is_absolute() else target.parts))
+    return links
+
+
 def _profile(run_dir, inputs):
     roots = {str(run_dir.resolve()), str(Path(sys.prefix).resolve()), str(Path(sys.base_prefix).resolve()),
              *_SYSTEM_READ_ROOTS}
@@ -167,12 +190,14 @@ def _profile(run_dir, inputs):
     # backslashes. No shell interpolation is used anywhere in this launcher.
     read = " ".join(f"(subpath {json.dumps(root)})" for root in sorted(roots))
     # The interpreter as launched may be a symlink outside every root, such as
-    # /opt/homebrew/bin/python3; sandbox-exec must read that one file to start it.
-    executable = str(Path(sys.executable).absolute())
+    # /opt/homebrew/bin/python3, and may lead through further links: a uv
+    # environment names its Python through a directory link beside the real one.
+    # sandbox-exec must read each of these links to start it, not what lies beside them.
+    executable = {str(Path(sys.executable).absolute()), *_followed_links(sys.executable)}
     # dyld and Python traverse directory descriptors with openat. Permit only
     # those ancestor directories themselves, not their undeclared contents.
-    ancestors = {str(parent) for root in (*roots, executable) for parent in Path(root).parents}
-    read += " " + " ".join(f"(literal {json.dumps(path)})" for path in sorted(ancestors | {executable}))
+    ancestors = {str(parent) for root in (*roots, *executable) for parent in Path(root).parents}
+    read += " " + " ".join(f"(literal {json.dumps(path)})" for path in sorted(ancestors | executable))
     return ("(version 1)\n(allow default)\n(deny network*)\n(deny mach-lookup)\n"
             "(deny appleevent-send)\n(deny file-read*)\n"
             f"(allow file-read* {read})\n"

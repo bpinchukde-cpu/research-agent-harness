@@ -28,9 +28,13 @@ cat > "$work/spec.json" <<JSON
 JSON
 research-task create "$work/spec.json" --repo "$work/repo" --output-root "$work/tasks" > /dev/null
 task=$(ls -d "$work"/tasks/task_*)
+show() { printf '%s\n' "$1" | grep -E '"status"|"error"' || printf '%s\n' "$1"; }
+stop() { echo "Unexpected: $1 Receipts: $task" >&2; exit 1; }
 echo "1. First run:"
-research-task run "$task" | grep '"status"'
+if first=$(research-task run "$task" 2>&1); then show "$first"; else show "$first"; stop "the first run should be complete."; fi
 echo "999" >> "$work/frozen/sample.csv"
 echo "2. Same task after the input file changed:"
-research-task run "$task" 2>&1 | grep -E '"status"|"error"' || true
+if second=$(research-task run "$task" 2>&1); then show "$second"; stop "a changed input should stop the run."; fi
+show "$second"
+case $second in *"declared input changed"*) ;; *) stop "the run failed for another reason." ;; esac
 echo "Receipts: $task"
