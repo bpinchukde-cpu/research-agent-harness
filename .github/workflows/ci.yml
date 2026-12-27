@@ -36,9 +36,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           python -m pip install --no-deps .
-          ./examples/quickstart/run.sh | tee quickstart.log
-          grep -q '"status": "complete"' quickstart.log
-          grep -q 'declared input changed' quickstart.log
+          ./examples/quickstart/run.sh
 
   docker:
     runs-on: ubuntu-latest
@@ -52,6 +50,10 @@ jobs:
           python-version: '3.14'
       - run: python -m pip install --require-hashes -r requirements-test.lock
       - run: docker build -t research-worker-ci -f docker/worker.Dockerfile .
+      - name: Quick start example in a container
+        run: |
+          python -m pip install --no-deps .
+          ./examples/quickstart/run.sh research-worker-ci
       - name: Real container isolation, provenance, input protection and timeout
         env:
           HARNESS_DOCKER_TEST_IMAGE: research-worker-ci

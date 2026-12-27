@@ -24,13 +24,16 @@ one of these:
 - read or write outside what the backend's fence allows (see "Backends" in
   `README.md`), or reach the network from inside the fence;
 - record `supported` through the MCP server, or exceed a cap the operator set;
-- change a frozen task or its policy after creation without the run refusing;
+- change a frozen task or its policy after creation, through the MCP server or
+  from inside the fence, without the run refusing;
 - hide a rerun attempt from the trial registry.
 
 ## Out of scope
 
 - A hostile local user with the operator's account. The harness is not a
-  security sandbox against such a user.
+  security sandbox against such a user. This includes an agent with a shell
+  that may write to the state directory: it can edit a task and compute the
+  digest again.
 - The methodology or statistics of a research result.
 - Defects in Docker, `sandbox-exec`, Python or a dependency itself. Report
   those upstream. A harness setting that weakens one of them is in scope.

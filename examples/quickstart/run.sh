@@ -1,7 +1,10 @@
 #!/bin/sh
 # Freeze a toy task, rerun it offline, then change the input and watch the next run fail.
-# Needs macOS (sandbox-exec) and the research-task command on PATH.
+# Needs the research-task command on PATH. On macOS it uses sandbox-exec; with the name of
+# a worker image, run.sh IMAGE, it uses Docker, which is the way to run it on Linux.
 set -eu
+execution=
+if [ $# -gt 0 ]; then execution="\"execution\": {\"backend\": \"docker\", \"image\": \"$1\"},"; fi
 here=$(cd "$(dirname "$0")" && pwd -P)
 work=$(mktemp -d)
 work=$(cd "$work" && pwd -P)
@@ -14,7 +17,7 @@ git -C "$work/repo" -c user.name=demo -c user.email=demo@example.com commit -qm 
 cat > "$work/spec.json" <<JSON
 {
   "goal": "Rerun the toy baseline on the frozen sample",
-  "kind": "rerun",
+  "kind": "rerun", $execution
   "budget": {"max_attempts": 2, "worker_timeout_seconds": 60},
   "context_files": ["docs/method.md"],
   "completion_criteria": ["The rerun completes and its outputs match their hashes"],
@@ -28,9 +31,13 @@ cat > "$work/spec.json" <<JSON
 JSON
 research-task create "$work/spec.json" --repo "$work/repo" --output-root "$work/tasks" > /dev/null
 task=$(ls -d "$work"/tasks/task_*)
+show() { printf '%s\n' "$1" | grep -E '"status"|"error"' || printf '%s\n' "$1"; }
+stop() { echo "Unexpected: $1 Receipts: $task" >&2; exit 1; }
 echo "1. First run:"
-research-task run "$task" | grep '"status"'
+if first=$(research-task run "$task" 2>&1); then show "$first"; else show "$first"; stop "the first run should be complete."; fi
 echo "999" >> "$work/frozen/sample.csv"
 echo "2. Same task after the input file changed:"
-research-task run "$task" 2>&1 | grep -E '"status"|"error"' || true
+if second=$(research-task run "$task" 2>&1); then show "$second"; stop "a changed input should stop the run."; fi
+show "$second"
+case $second in *"declared input changed"*) ;; *) stop "the run failed for another reason." ;; esac
 echo "Receipts: $task"

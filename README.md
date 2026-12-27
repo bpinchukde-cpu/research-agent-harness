@@ -64,6 +64,10 @@ Each step leaves a receipt. The harness keeps four outcomes apart:
   limits what the research script can read and write. The Docker backend runs
   the worker read-only, without network, capabilities or root. `SECURITY.md`
   says what counts as a vulnerability and how to report one.
+- Its digests are not signatures. A task and its digest are plain files in the
+  state directory. A program that may write there can change both, and the run
+  will not refuse. Keep the state directory outside every folder an agent can
+  write to. The MCP tools never change a task.
 - It does not build environments. It records the interpreter, the installed
   package versions and the loaded native binaries. It does not reproduce them.
 
@@ -97,7 +101,9 @@ python -m pytest
     stays denied.
 
   The directories above each root can be opened and listed, but their other
-  files cannot be read. Everything the profile does not deny stays allowed,
+  files cannot be read. The symlinks that lead to the interpreter can be read
+  too, because a virtual environment often names its Python through them.
+  Everything the profile does not deny stays allowed,
   for example starting allowed programs, signals and shared memory. Inside
   the fence `/etc` and `/var` do not resolve, so local time is UTC and the
   system's named time zones are not found. The task's timeout applies; there
@@ -114,11 +120,18 @@ staged beside the checkout, never code from the checkout or the image.
 
 ## Quick start
 
-To see a rerun on macOS without a repository of your own, install the package
-from a clone and run the example:
+To see a rerun without a repository of your own, install the package from a
+clone and run the example. On macOS:
 
 ```
 ./examples/quickstart/run.sh
+```
+
+On Linux the run needs Docker. Build the example worker image once and name it:
+
+```
+docker build -t research-worker -f docker/worker.Dockerfile .
+./examples/quickstart/run.sh research-worker
 ```
 
 It builds a small repository in a temporary folder, freezes a task and reruns

@@ -239,6 +239,67 @@ def test_the_interpreters_site_packages_and_executable_are_readable(tmp_path):
     assert f"(literal {json.dumps(str(Path(sys.executable).absolute()))})" in text
 
 
+@pytest.fixture
+def linked_interpreter(tmp_path, monkeypatch):
+    """This interpreter under the two links of a uv environment: bin/python points
+    into a directory link, which points at the real installation."""
+    real = Path(sys.executable).resolve()
+    environment, installs = tmp_path / "environment", tmp_path / "installs"
+    environment.mkdir()
+    installs.mkdir()
+    alias = installs / "python-minor"
+    alias.symlink_to(real.parent, target_is_directory=True)
+    python = environment / "python"
+    python.symlink_to(alias / real.name)
+    (installs / "beside.txt").write_text("synthetic marker")
+    monkeypatch.setattr(sys, "executable", str(python))
+    return python, alias
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows needs a privilege to create a symlink")
+def test_every_link_to_the_interpreter_is_readable_and_nothing_beside_it(tmp_path, linked_interpreter):
+    python, alias = linked_interpreter
+    text, _ = _profile(tmp_path)
+    for link in (python, alias):
+        assert f"(literal {json.dumps(str(link))})" in text
+        assert f"(subpath {json.dumps(str(link))})" not in text
+        assert f"(subpath {json.dumps(str(link.parent))})" not in text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows needs a privilege to create a symlink")
+def test_relative_links_are_followed_from_where_they_lie(tmp_path):
+    root = tmp_path.resolve()
+    (root / "a" / "real").mkdir(parents=True)
+    (root / "a" / "real" / "python").write_text("")
+    (root / "b").mkdir()
+    (root / "b" / "near").symlink_to("../a/far")
+    (root / "a" / "far").symlink_to("real", target_is_directory=True)
+    assert rr._followed_links(root / "b" / "near" / "python") == [str(root / "b" / "near"), str(root / "a" / "far")]
+    assert rr._followed_links(root / "a" / "real" / "python") == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows needs a privilege to create a symlink")
+def test_a_loop_of_links_is_refused_rather_than_followed_forever(tmp_path):
+    (tmp_path / "one").symlink_to("two")
+    (tmp_path / "two").symlink_to("one")
+    with pytest.raises(ValueError, match="too many symlinks"):
+        rr._followed_links(tmp_path / "one")
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS offline process fence")
+def test_an_interpreter_behind_two_links_starts_inside_the_fence(tmp_path, linked_interpreter):
+    """`uv venv` lays an environment out like this; the fenced run failed to start there."""
+    python, alias = linked_interpreter
+    text, run_dir = _profile(tmp_path)
+    fence = ["/usr/bin/sandbox-exec", "-p", text]
+    started = subprocess.run([*fence, str(python), "-I", "-S", "-c", "print('started')"], cwd=run_dir,
+                             capture_output=True, text=True, timeout=30)
+    assert started.returncode == 0 and started.stdout == "started\n", started.stderr
+    beside = subprocess.run([*fence, "/bin/cat", str(alias.parent / "beside.txt")],
+                            capture_output=True, text=True, timeout=30)
+    assert beside.returncode != 0 and "Operation not permitted" in beside.stderr
+
+
 @pytest.mark.parametrize("broad", ["/Library", "/opt/homebrew", "/private/var/db", "/private/var"])
 def test_no_broad_system_tree_is_a_read_root(tmp_path, broad):
     """These trees hold other programs' data and settings
