@@ -138,6 +138,10 @@ It builds a small repository in a temporary folder, freezes a task and reruns
 it offline. Then it changes the input file. The second run fails, because the
 file no longer matches the hash in the task.
 
+To see why the harness records every attempt, run
+`python examples/attempt-count/attempt_count.py`. It needs no installation and
+no agent.
+
 For your own work, a task spec names everything the run needs:
 
 ```json
