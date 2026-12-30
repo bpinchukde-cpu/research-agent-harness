@@ -53,7 +53,8 @@ Each step leaves a receipt. The harness keeps four outcomes apart:
   trials, so selection after the fact stays visible.
 - **No self-review.** Agents may record `rejected`, `inconclusive` or
   `blocked_data`. Only an operator records `supported`, through the CLI. The
-  session that ran an attempt cannot mark it supported.
+  CLI asks for it at a terminal, and the session named in an attempt cannot
+  mark it supported.
 
 ## What it does not do
 
@@ -66,8 +67,9 @@ Each step leaves a receipt. The harness keeps four outcomes apart:
   says what counts as a vulnerability and how to report one.
 - Its digests are not signatures. A task and its digest are plain files in the
   state directory. A program that may write there can change both, and the run
-  will not refuse. Keep the state directory outside every folder an agent can
-  write to. The MCP tools never change a task.
+  will not refuse. The same program can record a review, also `supported`.
+  Keep the state directory outside every folder an agent can write to. The MCP
+  tools never change a task.
 - It does not build environments. It records the interpreter, the installed
   package versions and the loaded native binaries. It does not reproduce them.
 
@@ -176,6 +178,9 @@ research-task run tasks/task_<id>
 research-task review tasks/task_<id> attempt_001 review.json
 research-task show tasks/task_<id>
 ```
+
+A review with the verdict `supported` needs a person: the command asks you to
+type the attempt's name and refuses when it has no terminal.
 
 The `kind: audit` task form audits a saved run directory instead of rerunning.
 `research-run` launches one recorded run without a task.

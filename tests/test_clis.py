@@ -94,6 +94,48 @@ def test_review_appends_the_file_to_the_named_attempt(monkeypatch, tmp_path, cap
     assert capsys.readouterr().out == "review_1\n"
 
 
+class Terminal:
+    """Standard input as the review command sees it: a terminal or not, and one typed line."""
+
+    def __init__(self, line="", terminal=True):
+        self.line, self.terminal = line, terminal
+
+    def isatty(self):
+        return self.terminal
+
+    def readline(self):
+        assert self.terminal, "nothing is read without a terminal"
+        return self.line
+
+
+@pytest.mark.parametrize("stdin", [Terminal("attempt_2\n", terminal=False), Terminal("yes\n"),
+                                   Terminal("attempt_1\n"), Terminal("")])
+def test_supported_is_refused_unless_a_person_types_the_attempt(monkeypatch, tmp_path, capsys, stdin):
+    (tmp_path / "review.json").write_text(json.dumps({"reviewer": "owner", "verdict": "supported"}))
+    add = Recorder(result="review_1")
+    monkeypatch.setattr(task_tool, "add_review", add)
+    monkeypatch.setattr(sys, "stdin", stdin)
+
+    with pytest.raises(SystemExit) as refused:
+        cli(monkeypatch, task_tool, "review", str(tmp_path), "attempt_2", str(tmp_path / "review.json"))
+
+    assert refused.value.code == 2 and add.calls == []
+    assert "supported needs a person" in capsys.readouterr().err
+
+
+def test_supported_is_recorded_once_a_person_types_the_attempt(monkeypatch, tmp_path, capsys):
+    review = {"reviewer": "owner", "verdict": "supported"}
+    (tmp_path / "review.json").write_text(json.dumps(review))
+    add = Recorder(result="review_1")
+    monkeypatch.setattr(task_tool, "add_review", add)
+    monkeypatch.setattr(sys, "stdin", Terminal("attempt_2\n"))
+
+    assert cli(monkeypatch, task_tool, "review", str(tmp_path), "attempt_2", str(tmp_path / "review.json")) == 0
+
+    assert add.calls == [((tmp_path, "attempt_2", review), {})]
+    assert capsys.readouterr().out == "review_1\n"
+
+
 def test_recover_launch_requires_and_forwards_the_operator_reason(monkeypatch, tmp_path, capsys):
     recover = Recorder(result={"status": "failed", "request_id": "launch_1"})
     monkeypatch.setattr(task_tool, "recover_launch", recover)

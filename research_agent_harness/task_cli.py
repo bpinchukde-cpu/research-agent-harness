@@ -2,11 +2,24 @@
 import argparse
 import json
 from pathlib import Path
+import sys
 
 from research_agent_harness._atomic import read_json
 from research_agent_harness.agent_task import add_review, create_task, load_task, run_task
 from research_agent_harness.policy import DEFAULT_REFERENCE
 from research_agent_harness.task_service import recover_launch
+
+
+def _person_confirms(attempt):
+    """Ask at the terminal before ``supported`` is recorded.
+
+    An agent's shell normally has no terminal, so it is refused. This stops a slip,
+    not an agent that opens a pseudo-terminal or writes the state directory itself.
+    """
+    if not sys.stdin.isatty():
+        return False
+    print(f'Type {attempt} to record "supported" for it: ', end="", file=sys.stderr, flush=True)
+    return sys.stdin.readline().strip() == attempt
 
 
 def main(argv=None, *, repo=None, policy=DEFAULT_REFERENCE):
@@ -42,7 +55,11 @@ def main(argv=None, *, repo=None, policy=DEFAULT_REFERENCE):
             print(json.dumps({"attempt": str(attempt), **receipt}, indent=2))
             return 0 if receipt["status"] == "complete" else 1
         elif args.command == "review":
-            print(add_review(args.task, args.attempt, json.loads(args.file.read_text(encoding="utf-8"))))
+            verdict = json.loads(args.file.read_text(encoding="utf-8"))
+            if isinstance(verdict, dict) and verdict.get("verdict") == "supported" \
+                    and not _person_confirms(args.attempt):
+                raise ValueError("supported needs a person: run this command in a terminal and type the attempt's name")
+            print(add_review(args.task, args.attempt, verdict))
         elif args.command == "recover-launch":
             print(json.dumps(recover_launch(args.task, args.request_id, reason=args.reason), indent=2))
         else:

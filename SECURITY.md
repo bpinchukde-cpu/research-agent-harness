@@ -33,7 +33,8 @@ one of these:
 - A hostile local user with the operator's account. The harness is not a
   security sandbox against such a user. This includes an agent with a shell
   that may write to the state directory: it can edit a task and compute the
-  digest again.
+  digest again, or record a review. The question the CLI asks before it records
+  `supported` stops a slip, not such an agent.
 - The methodology or statistics of a research result.
 - Defects in Docker, `sandbox-exec`, Python or a dependency itself. Report
   those upstream. A harness setting that weakens one of them is in scope.
