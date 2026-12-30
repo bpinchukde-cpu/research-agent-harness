@@ -142,6 +142,9 @@ To see why the harness records every attempt, run
 `python examples/attempt-count/attempt_count.py`. It needs no installation and
 no agent.
 
+The harness does not find a calculation that uses data from the future. Two small
+tests for that are in `examples/look-ahead`.
+
 For your own work, a task spec names everything the run needs:
 
 ```json
